@@ -1,0 +1,6 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { StoreProductsForm } from "../products-form";
+export const instant=false;
+export default async function AdminStoreProducts(){const s=await createClient();const {data:user}=await s.auth.getUser();if(!user.user)redirect("/admin");const {data:role}=await s.from("admin_identities").select("user_id").eq("user_id",user.user.id).eq("is_active",true).maybeSingle();const {data:aal}=await s.auth.mfa.getAuthenticatorAssuranceLevel();if(!role||aal?.currentLevel!=="aal2")redirect("/admin");const [{data:inventory,error},{data:settings}]=await Promise.all([s.rpc("admin_list_store_inventory"),s.from("store_settings").select("pickup_enabled,delivery_enabled,delivery_fee_piasters").eq("id",true).maybeSingle()]);return <main className="admin-content standalone-admin"><Link className="auth-back" href="/admin/dashboard">← Dashboard</Link><header className="admin-top"><div><div className="section-mark">STORE MANAGEMENT</div><h1>Products and inventory</h1></div></header>{error&&<p className="auth-error">Store inventory could not load. Apply migration 005 and verify administrator access.</p>}<StoreProductsForm rows={inventory??[]} settings={settings??{pickup_enabled:true,delivery_enabled:false,delivery_fee_piasters:0}}/></main>}

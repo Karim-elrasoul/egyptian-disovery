@@ -1,0 +1,1 @@
+export default function AdminLoading(){return <main className="admin-content" aria-busy="true"><div className="loading-line"/><div className="loading-grid"><div/><div/><div/><div/></div><div className="loading-card"/></main>}
