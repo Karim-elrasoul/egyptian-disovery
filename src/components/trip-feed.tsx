@@ -22,6 +22,7 @@ type Trip = {
   capacity: number | null;
   allocated_seats: number;
   destination_id: string | null;
+  cover_url?: string | null;
 };
 type Place = {
   id: string;
@@ -112,7 +113,27 @@ export function TripFeed({
       if (tripError) throw tripError;
       setError("");
       const rows = (data ?? []) as Trip[];
-      setTrips(rows);
+      const tripIds = rows.map((trip) => trip.id);
+      if (tripIds.length) {
+        const { data: media } = await supabase
+          .from("trip_media")
+          .select("trip_id,storage_path,sort_order")
+          .eq("media_kind", "image")
+          .in("trip_id", tripIds)
+          .order("sort_order");
+        const coverByTrip = new Map<string, string>();
+        for (const photo of media ?? []) {
+          if (!coverByTrip.has(photo.trip_id)) {
+            coverByTrip.set(
+              photo.trip_id,
+              supabase.storage.from("adventure-media").getPublicUrl(photo.storage_path).data.publicUrl,
+            );
+          }
+        }
+        setTrips(rows.map((trip) => ({ ...trip, cover_url: coverByTrip.get(trip.id) ?? null })));
+      } else {
+        setTrips(rows);
+      }
 
       const ids = [
         ...new Set(rows.flatMap((t) => (t.destination_id ? [t.destination_id] : []))),
@@ -563,7 +584,10 @@ export function TripFeed({
               : words.date;
             return (
               <article className="trip-card" key={t.id}>
-                <div className="trip-card-art">
+                <div
+                  className="trip-card-art"
+                  style={t.cover_url ? { backgroundImage: `linear-gradient(135deg,#241e1a55,#241e1a44),url(${JSON.stringify(t.cover_url)})` } : undefined}
+                >
                   <span>
                     {t.experience_type ??
                       (rtl ? "رحلة استكشاف" : "DISCOVERY TRIP")}

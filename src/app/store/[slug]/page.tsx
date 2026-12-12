@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/site-shell";
 import { createClient } from "@/lib/supabase/server";
@@ -56,6 +57,15 @@ export default async function StoreProductPage({
       .eq("status", "approved")
       .order("created_at", { ascending: false }),
   ]);
+  const { data: mediaRows } = await supabase
+    .from("store_product_media")
+    .select("id,storage_path,alt_en,alt_ar,sort_order")
+    .eq("product_id", product.id)
+    .order("sort_order");
+  const gallery = (mediaRows ?? []).map((photo) => ({
+    ...photo,
+    url: supabase.storage.from("adventure-media").getPublicUrl(photo.storage_path).data.publicUrl,
+  }));
   const variants = (variantRows ?? []).map((variant) => ({
     ...variant,
     available: (availabilityRows ?? []).some(
@@ -85,7 +95,7 @@ export default async function StoreProductPage({
             className="store-product-detail-art"
             role="img"
             aria-label={title}
-            style={product.image_url ? { backgroundImage: `url(${JSON.stringify(product.image_url)})` } : undefined}
+            style={(gallery[0]?.url ?? product.image_url) ? { backgroundImage: `url(${JSON.stringify(gallery[0]?.url ?? product.image_url)})` } : undefined}
           >
             {product.category && <span>{product.category}</span>}
           </div>
@@ -114,6 +124,16 @@ export default async function StoreProductPage({
             )}
           </div>
         </section>
+
+        {gallery.length > 1 && (
+          <section className="store-product-gallery" aria-label={ar ? "صور المنتج" : "Product photos"}>
+            {gallery.slice(1).map((photo) => (
+              <div className="store-product-gallery-image" key={photo.id}>
+                <Image src={photo.url} alt={(ar ? photo.alt_ar ?? photo.alt_en : photo.alt_en ?? photo.alt_ar) ?? title} width={700} height={520} unoptimized />
+              </div>
+            ))}
+          </section>
+        )}
 
         {reviews.length > 0 && (
           <section className="store-product-reviews">

@@ -35,6 +35,7 @@ export default async function StorePage({
   }[] = [];
   let unavailable = false;
   let reviews: { product_id: string; rating: number }[] = [];
+  const photosByProduct: Record<string, string[]> = {};
 
   try {
     const s = await createClient();
@@ -76,6 +77,16 @@ export default async function StorePage({
         reviews = reviewResult.data ?? [];
       } catch {
         reviews = [];
+      }
+      const { data: photos } = await s
+        .from("store_product_media")
+        .select("product_id,storage_path,sort_order")
+        .in("product_id", ids)
+        .order("sort_order");
+      for (const photo of photos ?? []) {
+        const current = photosByProduct[photo.product_id] ?? [];
+        current.push(s.storage.from("adventure-media").getPublicUrl(photo.storage_path).data.publicUrl);
+        photosByProduct[photo.product_id] = current;
       }
     }
   } catch {
@@ -148,6 +159,8 @@ export default async function StorePage({
                 const price = BigInt(String(v.price_piasters));
                 return lowest === null || price < lowest ? price : lowest;
               }, null);
+              const productPhotos = photosByProduct[p.id] ?? [];
+              const heroImage = productPhotos[0] ?? p.image_url;
               return (
                 <article className="store-product-card" key={p.id}>
                   <Link
@@ -158,9 +171,9 @@ export default async function StorePage({
                   <div
                     className="store-product-art"
                     style={
-                      p.image_url
+                      heroImage
                         ? {
-                            backgroundImage: `linear-gradient(#302b2430,#302b2430),url(${JSON.stringify(p.image_url)})`,
+                            backgroundImage: `linear-gradient(#302b2430,#302b2430),url(${JSON.stringify(heroImage)})`,
                           }
                         : {}
                     }

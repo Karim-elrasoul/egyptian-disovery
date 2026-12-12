@@ -1,11 +1,215 @@
 "use client";
-import { useState,type FormEvent } from "react";
+
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-type Row={product_id:string;variant_id:string|null;slug:string;name_en:string;name_ar:string;description_en:string;description_ar:string;category:string|null;brand:string|null;image_url:string|null;product_status:string;sku:string|null;label_en:string|null;label_ar:string|null;attributes:Record<string,string>|null;price_piasters:string|number|null;stock_quantity:number|null;reserved_quantity:number|null;variant_active:boolean|null};
-function egp(value:string|number|null){if(value==null)return"0.00";const p=BigInt(String(value));return `${p/100n}.${String(p%100n).padStart(2,"0")}`}
-export function StoreProductsForm({rows,settings}:{rows:Row[];settings:{pickup_enabled:boolean;delivery_enabled:boolean;delivery_fee_piasters:string|number}}){const router=useRouter();const [selected,setSelected]=useState<Row|null>(null);const [error,setError]=useState("");const [busy,setBusy]=useState(false);const [tab,setTab]=useState<"products"|"settings">("products");
- async function save(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError("");const f=new FormData(e.currentTarget);const price=String(f.get("price")??"");if(!/^\d+(?:\.\d{1,2})?$/.test(price)){setError("Enter a valid EGP price, such as 250.00.");setBusy(false);return}const [pounds,fraction=""]=price.split(".");const minor=(BigInt(pounds)*100n+BigInt(fraction.padEnd(2,"0"))).toString();try{const {error:saveError}=await createClient().rpc("admin_save_store_product",{p_product_id:selected?.product_id??null,p_slug:String(f.get("slug")),p_name_en:String(f.get("name_en")),p_name_ar:String(f.get("name_ar")),p_description_en:String(f.get("description_en")),p_description_ar:String(f.get("description_ar")),p_category:String(f.get("category")),p_brand:String(f.get("brand")),p_image_url:String(f.get("image_url")),p_status:String(f.get("status")),p_variant_id:selected?.variant_id??null,p_sku:String(f.get("sku")),p_label_en:String(f.get("label_en")),p_label_ar:String(f.get("label_ar")),p_attributes:{},p_price_piasters:minor,p_stock_quantity:Number(f.get("stock")),p_reason:String(f.get("reason"))});if(saveError)throw saveError;setSelected(null);router.refresh()}catch{setError("Product could not be saved. Check the slug, price, SKU, reserved stock and admin session.")}finally{setBusy(false)}}
- return <><div className="admin-quick-links"><button className="secondary-button" type="button" onClick={()=>setTab("products")}>Products and inventory</button><button className="secondary-button" type="button" onClick={()=>setTab("settings")}>Pickup and delivery</button></div>{tab==="products"?<><section className="admin-panel"><div className="section-mark">PRODUCTS AND VARIANTS</div><div className="admin-list">{rows.map(r=><article className="booking-admin-card" key={r.variant_id??r.product_id}><div className="booking-admin-heading"><div><h2>{r.name_en}</h2><span>{r.slug} · {r.product_status}{r.sku?` · ${r.sku}`:" · No variant"}</span></div><b>{r.price_piasters==null?"":`${egp(r.price_piasters)} EGP`}</b></div><div className="booking-admin-meta"><span>Stock: {r.stock_quantity??"—"}</span><span>Reserved: {r.reserved_quantity??"—"}</span><span>Category: {r.category??"—"}</span></div><button className="auth-link" type="button" onClick={()=>setSelected(r)}>Edit product and stock</button></article>)}</div>{rows.length===0&&<p className="empty-account">No products yet. Add only real, approved agency items.</p>}</section><section className="admin-panel"><div className="section-mark">{selected?"EDIT PRODUCT AND INVENTORY":"ADD A PRODUCT"}</div><p>Stock adjustments are recorded in the inventory history. Keep products in draft until the agency confirms descriptions, prices, and images.</p><form className="cms-form" onSubmit={save} key={selected?.variant_id??selected?.product_id??"new"}><div className="cms-grid"><label>URL slug<input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" defaultValue={selected?.slug??""}/></label><label>Category<input name="category" defaultValue={selected?.category??""}/></label><label>English name<input name="name_en" required defaultValue={selected?.name_en??""}/></label><label dir="rtl">الاسم بالعربية<input name="name_ar" required defaultValue={selected?.name_ar??""}/></label><label>English description<textarea name="description_en" rows={3} defaultValue={selected?.description_en??""}/></label><label dir="rtl">الوصف بالعربية<textarea name="description_ar" rows={3} defaultValue={selected?.description_ar??""}/></label><label>Brand<input name="brand" defaultValue={selected?.brand??""}/></label><label>Image URL<input type="url" name="image_url" defaultValue={selected?.image_url??""}/></label><label>Variant SKU<input name="sku" required defaultValue={selected?.sku??""}/></label><label>Variant label (English)<input name="label_en" defaultValue={selected?.label_en??"Standard"}/></label><label dir="rtl">الخيار بالعربية<input name="label_ar" defaultValue={selected?.label_ar??"أساسي"}/></label><label>Price (EGP)<input name="price" inputMode="decimal" required defaultValue={egp(selected?.price_piasters??null)}/></label><label>Stock quantity<input name="stock" type="number" min={selected?.reserved_quantity??0} required defaultValue={selected?.stock_quantity??0}/></label><label>Listing status<select name="status" defaultValue={selected?.product_status??"draft"}><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label></div><label>Reason for this change<input name="reason" required minLength={3}/></label><div className="cms-actions"><button className="primary-button" disabled={busy}>{busy?"Saving…":"Save product"}<span>↗</span></button>{selected&&<button type="button" className="secondary-button" onClick={()=>setSelected(null)}>Cancel edit</button>}</div>{error&&<p className="auth-error" role="alert">{error}</p>}</form></section></>:<StoreSettings initial={settings}/>}</>;
+import { AdminPhotoManager, type ManagedPhoto } from "@/components/admin-photo-manager";
+
+type Row = {
+  product_id: string;
+  variant_id: string | null;
+  slug: string;
+  name_en: string;
+  name_ar: string;
+  description_en: string;
+  description_ar: string;
+  category: string | null;
+  brand: string | null;
+  image_url: string | null;
+  product_status: string;
+  sku: string | null;
+  label_en: string | null;
+  label_ar: string | null;
+  attributes: Record<string, string> | null;
+  price_piasters: string | number | null;
+  stock_quantity: number | null;
+  reserved_quantity: number | null;
+  variant_active: boolean | null;
+};
+
+type Settings = {
+  pickup_enabled: boolean;
+  delivery_enabled: boolean;
+  delivery_fee_piasters: string | number;
+};
+
+function egp(value: string | number | null) {
+  if (value == null) return "0.00";
+  const p = BigInt(String(value));
+  return `${p / 100n}.${String(p % 100n).padStart(2, "0")}`;
 }
-function StoreSettings({initial}:{initial:{pickup_enabled:boolean;delivery_enabled:boolean;delivery_fee_piasters:string|number}}){const router=useRouter();const [pickup,setPickup]=useState(initial.pickup_enabled);const [delivery,setDelivery]=useState(initial.delivery_enabled);const [fee,setFee]=useState(egp(initial.delivery_fee_piasters));const [busy,setBusy]=useState(false);const [error,setError]=useState("");async function save(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError("");if(!/^\d+(?:\.\d{1,2})?$/.test(fee)){setError("Enter a valid delivery fee in EGP.");setBusy(false);return}const [a,b=""]=fee.split(".");const piasters=(BigInt(a)*100n+BigInt(b.padEnd(2,"0"))).toString();const {error:saveError}=await createClient().rpc("admin_save_store_settings",{p_pickup_enabled:pickup,p_delivery_enabled:delivery,p_delivery_fee_piasters:piasters,p_reason:String(new FormData(e.currentTarget).get("reason"))});if(saveError)setError("Settings could not be saved. Check the fee and admin session.");else router.refresh();setBusy(false)}return <section className="admin-panel"><div className="section-mark">FULFILMENT SETTINGS</div><p>Delivery stays unavailable until the agency confirms the service area and fee. No cash on delivery is offered.</p><form className="cms-form" onSubmit={save}><label className="check-row"><input type="checkbox" checked={pickup} onChange={e=>setPickup(e.target.checked)}/> Agency pickup enabled</label><label className="check-row"><input type="checkbox" checked={delivery} onChange={e=>setDelivery(e.target.checked)}/> Delivery enabled</label><label>Flat delivery fee (EGP)<input inputMode="decimal" value={fee} onChange={e=>setFee(e.target.value)}/></label><label>Reason for this configuration<input name="reason" required minLength={3}/></label><button className="primary-button" disabled={busy}>{busy?"Saving…":"Save fulfilment settings"}<span>↗</span></button>{error&&<p className="auth-error">{error}</p>}</form></section>}
+
+export function StoreProductsForm({
+  rows,
+  settings,
+  photosByProduct,
+}: {
+  rows: Row[];
+  settings: Settings;
+  photosByProduct: Record<string, ManagedPhoto[]>;
+}) {
+  const router = useRouter();
+  const [selected, setSelected] = useState<Row | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<"products" | "settings">("products");
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const form = new FormData(event.currentTarget);
+    const price = String(form.get("price") ?? "");
+    if (!/^\d+(?:\.\d{1,2})?$/.test(price)) {
+      setError("Enter a valid EGP price, such as 250.00.");
+      setBusy(false);
+      return;
+    }
+    const [pounds, fraction = ""] = price.split(".");
+    const minor = (BigInt(pounds) * 100n + BigInt(fraction.padEnd(2, "0"))).toString();
+    try {
+      const { error: saveError } = await createClient().rpc("admin_save_store_product", {
+        p_product_id: selected?.product_id ?? null,
+        p_slug: String(form.get("slug")),
+        p_name_en: String(form.get("name_en")),
+        p_name_ar: String(form.get("name_ar")),
+        p_description_en: String(form.get("description_en")),
+        p_description_ar: String(form.get("description_ar")),
+        p_category: String(form.get("category")),
+        p_brand: String(form.get("brand")),
+        p_image_url: String(form.get("image_url")),
+        p_status: String(form.get("status")),
+        p_variant_id: selected?.variant_id ?? null,
+        p_sku: String(form.get("sku")),
+        p_label_en: String(form.get("label_en")),
+        p_label_ar: String(form.get("label_ar")),
+        p_attributes: {},
+        p_price_piasters: minor,
+        p_stock_quantity: Number(form.get("stock")),
+        p_reason: String(form.get("reason")),
+      });
+      if (saveError) throw saveError;
+      setSelected(null);
+      router.refresh();
+    } catch {
+      setError("Product could not be saved. Check the slug, price, SKU, reserved stock and admin session.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="admin-quick-links">
+        <button className="secondary-button" type="button" onClick={() => setTab("products")}>Products and inventory</button>
+        <button className="secondary-button" type="button" onClick={() => setTab("settings")}>Pickup and delivery</button>
+      </div>
+      {tab === "products" ? (
+        <>
+          <section className="admin-panel">
+            <div className="section-mark">PRODUCTS AND VARIANTS</div>
+            <div className="admin-list">
+              {rows.map((row) => (
+                <article className="booking-admin-card" key={row.variant_id ?? row.product_id}>
+                  <div className="booking-admin-heading">
+                    <div><h2>{row.name_en}</h2><span>{row.slug} · {row.product_status}{row.sku ? ` · ${row.sku}` : " · No variant"}</span></div>
+                    <b>{row.price_piasters == null ? "" : `${egp(row.price_piasters)} EGP`}</b>
+                  </div>
+                  <div className="booking-admin-meta"><span>Stock: {row.stock_quantity ?? "—"}</span><span>Reserved: {row.reserved_quantity ?? "—"}</span><span>Category: {row.category ?? "—"}</span></div>
+                  <div className="admin-product-actions">
+                    <button className="auth-link" type="button" onClick={() => setSelected(row)}>Edit product and stock</button>
+                    <button className="auth-link" type="button" onClick={() => setSelected(row)}>Manage photos ({photosByProduct[row.product_id]?.length ?? 0})</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+            {rows.length === 0 && <p className="empty-account">No products yet. Add only real, approved agency items.</p>}
+          </section>
+
+          <section className="admin-panel">
+            <div className="section-mark">{selected ? "EDIT PRODUCT AND INVENTORY" : "ADD A PRODUCT"}</div>
+            <p>Stock adjustments are recorded in the inventory history. Keep products in draft until the agency confirms descriptions, prices, and images.</p>
+            <form className="cms-form" onSubmit={save} key={selected?.variant_id ?? selected?.product_id ?? "new"}>
+              <div className="cms-grid">
+                <label>URL slug<input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" defaultValue={selected?.slug ?? ""} /></label>
+                <label>Category<input name="category" defaultValue={selected?.category ?? ""} /></label>
+                <label>English name<input name="name_en" required defaultValue={selected?.name_en ?? ""} /></label>
+                <label dir="rtl">الاسم بالعربية<input name="name_ar" required defaultValue={selected?.name_ar ?? ""} /></label>
+                <label>English description<textarea name="description_en" rows={3} defaultValue={selected?.description_en ?? ""} /></label>
+                <label dir="rtl">الوصف بالعربية<textarea name="description_ar" rows={3} defaultValue={selected?.description_ar ?? ""} /></label>
+                <label>Brand<input name="brand" defaultValue={selected?.brand ?? ""} /></label>
+                <label>Primary image URL (optional)<input type="url" name="image_url" defaultValue={selected?.image_url ?? ""} /></label>
+                <label>Variant SKU<input name="sku" required defaultValue={selected?.sku ?? ""} /></label>
+                <label>Variant label (English)<input name="label_en" defaultValue={selected?.label_en ?? "Standard"} /></label>
+                <label dir="rtl">الخيار بالعربية<input name="label_ar" defaultValue={selected?.label_ar ?? "أساسي"} /></label>
+                <label>Price (EGP)<input name="price" inputMode="decimal" required defaultValue={egp(selected?.price_piasters ?? null)} /></label>
+                <label>Stock quantity<input name="stock" type="number" min={selected?.reserved_quantity ?? 0} required defaultValue={selected?.stock_quantity ?? 0} /></label>
+                <label>Listing status<select name="status" defaultValue={selected?.product_status ?? "draft"}><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label>
+              </div>
+              <label>Reason for this change<input name="reason" required minLength={3} /></label>
+              <div className="cms-actions">
+                <button className="primary-button" disabled={busy}>{busy ? "Saving…" : "Save product"}<span>↗</span></button>
+                {selected && <button type="button" className="secondary-button" onClick={() => setSelected(null)}>Cancel edit</button>}
+              </div>
+              {error && <p className="auth-error" role="alert">{error}</p>}
+            </form>
+            {selected && (
+              <AdminPhotoManager
+                kind="product"
+                entityId={selected.product_id}
+                initialPhotos={photosByProduct[selected.product_id] ?? []}
+              />
+            )}
+          </section>
+        </>
+      ) : <StoreSettings initial={settings} />}
+    </>
+  );
+}
+
+function StoreSettings({ initial }: { initial: Settings }) {
+  const router = useRouter();
+  const [pickup, setPickup] = useState(initial.pickup_enabled);
+  const [delivery, setDelivery] = useState(initial.delivery_enabled);
+  const [fee, setFee] = useState(egp(initial.delivery_fee_piasters));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    if (!/^\d+(?:\.\d{1,2})?$/.test(fee)) {
+      setError("Enter a valid delivery fee in EGP.");
+      setBusy(false);
+      return;
+    }
+    const [pounds, fraction = ""] = fee.split(".");
+    const piasters = (BigInt(pounds) * 100n + BigInt(fraction.padEnd(2, "0"))).toString();
+    const reason = String(new FormData(event.currentTarget).get("reason"));
+    const { error: saveError } = await createClient().rpc("admin_save_store_settings", {
+      p_pickup_enabled: pickup,
+      p_delivery_enabled: delivery,
+      p_delivery_fee_piasters: piasters,
+      p_reason: reason,
+    });
+    if (saveError) setError("Settings could not be saved. Check the fee and admin session.");
+    else router.refresh();
+    setBusy(false);
+  }
+
+  return (
+    <section className="admin-panel">
+      <div className="section-mark">FULFILMENT SETTINGS</div>
+      <p>Delivery stays unavailable until the agency confirms the service area and fee. No cash on delivery is offered.</p>
+      <form className="cms-form" onSubmit={save}>
+        <label className="check-row"><input type="checkbox" checked={pickup} onChange={(event) => setPickup(event.target.checked)} /> Agency pickup enabled</label>
+        <label className="check-row"><input type="checkbox" checked={delivery} onChange={(event) => setDelivery(event.target.checked)} /> Delivery enabled</label>
+        <label>Flat delivery fee (EGP)<input inputMode="decimal" value={fee} onChange={(event) => setFee(event.target.value)} /></label>
+        <label>Reason for this configuration<input name="reason" required minLength={3} /></label>
+        <button className="primary-button" disabled={busy}>{busy ? "Saving…" : "Save fulfilment settings"}<span>↗</span></button>
+        {error && <p className="auth-error" role="alert">{error}</p>}
+      </form>
+    </section>
+  );
+}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/site-shell";
 import { createClient } from "@/lib/supabase/server";
@@ -55,6 +56,17 @@ export default async function TripDetail({
     .maybeSingle();
 
   if (error || !trip) notFound();
+
+  const { data: tripPhotos } = await s
+    .from("trip_media")
+    .select("id,storage_path,alt_en,alt_ar,sort_order")
+    .eq("trip_id", trip.id)
+    .eq("media_kind", "image")
+    .order("sort_order");
+  const gallery = (tripPhotos ?? []).map((photo) => ({
+    ...photo,
+    url: s.storage.from("adventure-media").getPublicUrl(photo.storage_path).data.publicUrl,
+  }));
 
   const { data: place } = trip.destination_id
     ? await s
@@ -115,6 +127,23 @@ export default async function TripDetail({
         </div>
         <h1>{name}</h1>
         {story && <p className="trip-detail-story">{story}</p>}
+
+        {gallery.length > 0 && (
+          <section className="journey-gallery" aria-label={ar ? "صور الرحلة" : "Journey photos"}>
+            {gallery.map((photo, index) => (
+              <figure className={index === 0 ? "cover" : undefined} key={photo.id}>
+                <Image
+                  src={photo.url}
+                  alt={(ar ? photo.alt_ar ?? photo.alt_en : photo.alt_en ?? photo.alt_ar) ?? name}
+                  width={index === 0 ? 1600 : 800}
+                  height={index === 0 ? 900 : 600}
+                  unoptimized
+                  priority={index === 0}
+                />
+              </figure>
+            ))}
+          </section>
+        )}
 
         <div className="trip-facts">
           <div>
