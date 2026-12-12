@@ -100,9 +100,16 @@ export function AdminPhotoManager({
       }
       setPhotos((current) => [...current, ...uploaded]);
       setMessage(`${uploaded.length} ${uploaded.length === 1 ? "photo" : "photos"} added.`);
-    } catch {
+    } catch (caught) {
       if (uploaded.length) setPhotos((current) => [...current, ...uploaded]);
-      setError("Some photos could not be uploaded. Check your administrator session and try again.");
+      const failure = caught instanceof Error ? caught.message.toLowerCase() : "";
+      if (failure.includes("permission denied") || failure.includes("row-level security")) {
+        setError("Supabase denied saving this photo. Confirm the latest database migration is applied and that your administrator session is active.");
+      } else if (failure.includes("payload too large") || failure.includes("file size")) {
+        setError("A photo is larger than the 5 MB upload limit. Choose a smaller image and try again.");
+      } else {
+        setError("Some photos could not be uploaded. Check that the photo is JPG, PNG, WebP or AVIF and under 5 MB, then try again.");
+      }
     } finally {
       setBusy(false);
     }

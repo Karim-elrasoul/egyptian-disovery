@@ -76,6 +76,57 @@ export default async function TripDetail({
         .maybeSingle()
     : { data: null };
 
+  type StoreSuggestion = {
+    id: string;
+    slug: string;
+    name_en: string;
+    name_ar: string;
+    category: string | null;
+    image_url: string | null;
+    cover_url: string | null;
+  };
+  let storeSuggestions: StoreSuggestion[] = [];
+  try {
+    const { data: products } = await s
+      .from("store_products")
+      .select("id,slug,name_en,name_ar,category,image_url")
+      .eq("status", "published")
+      .order("created_at", { ascending: false })
+      .limit(12);
+    const allProducts = products ?? [];
+    const terms = [trip.experience_type, place?.name_en, place?.name_ar]
+      .filter(Boolean)
+      .map((term) => String(term).trim().toLocaleLowerCase());
+    const matching = allProducts.filter((product) => {
+      const category = product.category?.trim().toLocaleLowerCase();
+      return category && terms.some((term) => category.includes(term) || term.includes(category));
+    });
+    const selected = (matching.length ? matching : allProducts).slice(0, 3);
+    const selectedIds = selected.map((product) => product.id);
+    const photoByProduct = new Map<string, string>();
+    if (selectedIds.length) {
+      const { data: productPhotos } = await s
+        .from("store_product_media")
+        .select("product_id,storage_path")
+        .in("product_id", selectedIds)
+        .order("sort_order");
+      for (const photo of productPhotos ?? []) {
+        if (!photoByProduct.has(photo.product_id)) {
+          photoByProduct.set(
+            photo.product_id,
+            s.storage.from("adventure-media").getPublicUrl(photo.storage_path).data.publicUrl
+          );
+        }
+      }
+    }
+    storeSuggestions = selected.map((product) => ({
+      ...product,
+      cover_url: photoByProduct.get(product.id) ?? product.image_url,
+    }));
+  } catch {
+    storeSuggestions = [];
+  }
+
   const { data: bookingPolicies } = await s
     .from("legal_policies")
     .select("slug,version,title_en,title_ar,body_en,body_ar")
@@ -142,6 +193,42 @@ export default async function TripDetail({
                 />
               </figure>
             ))}
+          </section>
+        )}
+
+        {storeSuggestions.length > 0 && (
+          <section className="trip-detail-section trip-store-suggestions">
+            <div className="suggestions-heading">
+              <div>
+                <div className="section-mark">
+                  {ar ? "تجهيزات الرحلة" : "PACK FOR THE JOURNEY"}
+                </div>
+                <h2>{ar ? "قد تحتاجها في الرحلة" : "Suggested for this journey"}</h2>
+              </div>
+              <Link className="text-link" href={`/store?lang=${locale}`}>
+                {ar ? "عرض كل المتجر" : "Explore the store"} <span aria-hidden="true">↗</span>
+              </Link>
+            </div>
+            <div className="suggested-store-grid">
+              {storeSuggestions.map((product) => (
+                <Link
+                  className="suggested-store-card"
+                  href={`/store/${encodeURIComponent(product.slug)}?lang=${locale}`}
+                  key={product.id}
+                >
+                  <div
+                    className="suggested-store-image"
+                    style={product.cover_url ? { backgroundImage: `url(${JSON.stringify(product.cover_url)})` } : undefined}
+                  >
+                    <span>{product.category ?? (ar ? "معدات خارجية" : "OUTDOOR GEAR")}</span>
+                  </div>
+                  <div className="suggested-store-copy">
+                    <h3>{ar ? product.name_ar : product.name_en}</h3>
+                    <span>{ar ? "عرض المنتج" : "View item"} <span aria-hidden="true">↗</span></span>
+                  </div>
+                </Link>
+              ))}
+            </div>
           </section>
         )}
 
