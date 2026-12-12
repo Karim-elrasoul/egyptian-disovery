@@ -59,11 +59,24 @@ export default function CustomerLogin() {
               : "Check your email and open the confirmation link to activate your account."
           );
       } else {
-        const { error: authError } = await supabase.auth.signInWithPassword({
+        const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
         if (authError) throw authError;
+        if (authData.user) {
+          const { data: admin, error: adminError } = await supabase
+            .from("admin_identities")
+            .select("user_id")
+            .eq("user_id", authData.user.id)
+            .eq("is_active", true)
+            .maybeSingle();
+          if (adminError) throw adminError;
+          if (admin) {
+            router.push("/admin?resume=1");
+            return;
+          }
+        }
         goToAccount();
       }
     } catch (e) {

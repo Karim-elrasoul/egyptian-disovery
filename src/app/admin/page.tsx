@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -15,13 +15,16 @@ export default function AdminSignIn() {
   const [factorId,setFactorId]=useState(""); const [challengeId,setChallengeId]=useState("");
   const [qr,setQr]=useState(""); const [secret,setSecret]=useState("");
   const [busy,setBusy]=useState(false); const [error,setError]=useState("");
+  const resumeStarted=useRef(false);
 
-  async function start(event:FormEvent){
-    event.preventDefault(); setBusy(true);setError("");
+  const start = useCallback(async (event?: FormEvent) => {
+    event?.preventDefault(); setBusy(true);setError("");
     try {
       const supabase=createClient();
-      const {error:loginError}=await supabase.auth.signInWithPassword({email:email.trim(),password});
-      if(loginError) throw new Error("Sign-in failed. Check your details or contact the agency administrator.");
+      if (event) {
+        const {error:loginError}=await supabase.auth.signInWithPassword({email:email.trim(),password});
+        if(loginError) throw new Error("Sign-in failed. Check your details or contact the agency administrator.");
+      }
       const {data:userData,error:userError}=await supabase.auth.getUser();
       if(userError||!userData.user) throw new Error("Could not verify the signed-in account.");
       const {data:admin,error:adminError}=await supabase.from("admin_identities").select("user_id").eq("user_id",userData.user.id).eq("is_active",true).maybeSingle();
@@ -44,7 +47,14 @@ export default function AdminSignIn() {
       }
     } catch(e){setError(e instanceof Error?e.message:"Administrator sign-in is unavailable.");}
     finally{setBusy(false);}
-  }
+  }, [email, password, router]);
+
+  useEffect(() => {
+    if (!resumeStarted.current && new URLSearchParams(window.location.search).get("resume") === "1") {
+      resumeStarted.current = true;
+      void start();
+    }
+  }, [start]);
 
   async function verify(event:FormEvent){
     event.preventDefault();setBusy(true);setError("");
