@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { SignOutButton } from "./sign-out";
@@ -34,14 +35,121 @@ export default async function AdminDashboard() {
     {name:"Trip cancellations",value:tripCancellations.error?"—":tripCancellations.count??0,note:"Review and decide"},
     {name:"Store cancellations",value:storeCancellations.error?"—":storeCancellations.count??0,note:"Review and decide"},
   ];
+  const workspaceGroups=[
+    {title:"Journeys & bookings",description:"Keep the trip catalogue and guest requests up to date.",links:[
+      {label:"Manage destinations",href:"/admin/destinations"},
+      {label:"Manage trips",href:"/admin/trips"},
+      {label:"Bookings and payments",href:"/admin/bookings"},
+      {label:"Trip waitlist",href:"/admin/waitlist"},
+    ]},
+    {title:"Store",description:"Manage products, orders, returns and customer reviews.",links:[
+      {label:"Products and inventory",href:"/admin/store/products"},
+      {label:"Store orders",href:"/admin/store/orders"},
+      {label:"Returns and issues",href:"/admin/store/returns"},
+      {label:"Review moderation",href:"/admin/store/reviews"},
+    ]},
+    {title:"Trip operations",description:"Prepare departures and support guests in the field.",links:[
+      {label:"Departure reminders",href:"/admin/reminders"},
+      {label:"Attendance",href:"/admin/attendance"},
+      {label:"Suppliers and preparation",href:"/admin/operations"},
+      {label:"Customer support",href:"/admin/support"},
+    ]},
+    {title:"Finance & settings",description:"Review performance and maintain agency settings.",links:[
+      {label:"Finance reports",href:"/admin/reports"},
+      {label:"Loyalty programme",href:"/admin/loyalty"},
+      {label:"Policies",href:"/admin/policies"},
+      {label:"Payment instructions",href:"/admin/payment-methods"},
+    ]},
+  ];
 
-  return <main className="admin-shell" dir="ltr">
-    <aside className="admin-sidebar"><Link className="footer-brand" href="/">ED<span>✳</span></Link><div className="admin-label">WORKSPACE</div><div className="admin-active">Overview</div><div className="admin-label">SETUP STATUS</div><p>Trips, store, support and finance management are being delivered in phases.</p><div className="admin-sidebar-bottom">EGYPT DISCOVERY<br/>ADMIN CONSOLE</div></aside>
-    <section className="admin-content">
-      <header className="admin-top"><div><div className="section-mark">ADMINISTRATION</div><h1>Good day, {admin.display_name}.</h1></div><SignOutButton/></header>
-      <div className="admin-grid">{metrics.map(item=><article className="admin-metric" key={item.name}><span>{item.name}</span><b>{item.value}</b><small>{item.note}</small></article>)}</div>
-      <section className="admin-panel"><div className="section-mark">FOUNDATION STATUS</div><h2>Connected to live data</h2><p>These counts are read from this Supabase project under your administrator session. Capacity, inventory and payment changes use audited database operations.</p>{[trips,requests,payments,confirmed,storeOrders,storePayments,tripCancellations,storeCancellations].some(x=>x.error)&&<p className="auth-error" role="alert">Some counts could not be loaded. Check the database migrations, RLS grants and admin session before relying on these totals.</p>}<div className="admin-status"><i/>Authenticated with verified two-factor assurance</div><div className="admin-status"><i/>Supabase project: configured</div><div className="admin-quick-links"><Link href="/admin/destinations">Manage destinations <span>↗</span></Link><Link href="/admin/trips">Manage trips <span>↗</span></Link><Link href="/admin/bookings">Review bookings and payments <span>↗</span></Link><Link href="/admin/waitlist">Review trip waitlist <span>↗</span></Link><Link href="/admin/reminders">Trip departure reminders <span>↗</span></Link><Link href="/admin/attendance">Record trip attendance <span>↗</span></Link><Link href="/admin/operations">Suppliers, costs and trip prep <span>↗</span></Link><Link href="/admin/reports">Finance summary and CSV <span>↗</span></Link><Link href="/admin/support">Customer support inbox <span>↗</span></Link><Link href="/admin/loyalty">Loyalty points and rewards <span>↗</span></Link><Link href="/admin/store/products">Manage store products and inventory <span>↗</span></Link><Link href="/admin/store/orders">Review store orders <span>↗</span></Link><Link href="/admin/store/reviews">Moderate product reviews <span>↗</span></Link><Link href="/admin/store/returns">Internal returns and product issues <span>↗</span></Link><Link href="/admin/policies">Manage legal policies <span>↗</span></Link><Link href="/admin/payment-methods">Manage payment instructions <span>↗</span></Link><Link href="/admin">Sign-in and security <span>↗</span></Link></div></section>
-      <p className="admin-footnote">As of {new Intl.DateTimeFormat("en-EG",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Cairo"}).format(new Date(now))} · EGP only</p>
-    </section>
-  </main>;
+  const hasDataError=[trips,requests,payments,confirmed,storeOrders,storePayments,tripCancellations,storeCancellations].some(x=>x.error);
+  const updatedAt=new Intl.DateTimeFormat("en-EG",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Cairo"}).format(new Date(now));
+
+  return (
+    <main className="admin-dashboard" dir="ltr">
+      <aside className="admin-dashboard-sidebar">
+        <Link className="admin-dashboard-brand" href="/" aria-label="Egyptian Discovery home">
+          <Image src="/brand-mark.png" alt="" width={56} height={44} priority />
+          <span><b>EGYPTIAN</b><strong>DISCOVERY</strong></span>
+        </Link>
+        <div className="admin-dashboard-nav-label">WORKSPACE</div>
+        <nav className="admin-dashboard-nav" aria-label="Administrator workspace">
+          <Link className="current" href="/admin/dashboard"><span>01</span>Overview</Link>
+          <Link href="/admin/trips"><span>02</span>Journeys</Link>
+          <Link href="/admin/bookings"><span>03</span>Bookings</Link>
+          <Link href="/admin/store/products"><span>04</span>Outdoor store</Link>
+          <Link href="/admin/operations"><span>05</span>Trip operations</Link>
+          <Link href="/admin/reports"><span>06</span>Reports</Link>
+        </nav>
+        <div className="admin-dashboard-sidebar-bottom">
+          <span className="admin-dashboard-online-dot" /> SECURE ADMIN SESSION
+        </div>
+      </aside>
+
+      <section className="admin-dashboard-main">
+        <header className="admin-dashboard-header">
+          <div>
+            <div className="section-mark">OPERATIONS OVERVIEW</div>
+            <h1>Good day, {admin.display_name}.</h1>
+            <p>Your trips, bookings and store activity at a glance.</p>
+          </div>
+          <div className="admin-dashboard-header-actions">
+            <span className="admin-dashboard-updated">Updated {updatedAt}</span>
+            <SignOutButton />
+          </div>
+        </header>
+
+        <section className="admin-dashboard-welcome">
+          <div className="admin-dashboard-welcome-copy">
+            <span>EGYPTIAN DISCOVERY · AGENCY WORKSPACE</span>
+            <h2>Everything moving across your journeys.</h2>
+            <p>Review new requests, keep departures prepared and stay on top of store activity.</p>
+          </div>
+          <div className="admin-dashboard-welcome-mark" aria-hidden="true">ED<span>✳</span></div>
+        </section>
+
+        {hasDataError && (
+          <p className="auth-error admin-dashboard-alert" role="alert">
+            Some counts could not be loaded. Check database access before relying on these totals.
+          </p>
+        )}
+
+        <section className="admin-dashboard-metrics" aria-label="Live operational counts">
+          {metrics.map((item,index)=>(
+            <article className="admin-dashboard-metric" key={item.name}>
+              <div><span>{item.name}</span><small>0{index+1}</small></div>
+              <strong>{item.value}</strong>
+              <p>{item.note}</p>
+            </article>
+          ))}
+        </section>
+
+        <section className="admin-dashboard-workspace">
+          <div className="admin-dashboard-section-heading">
+            <div className="section-mark">QUICK ACCESS</div>
+            <h2>Your workspace</h2>
+          </div>
+          <div className="admin-dashboard-groups">
+            {workspaceGroups.map(group=>(
+              <article className="admin-dashboard-group" key={group.title}>
+                <div className="admin-dashboard-group-heading">
+                  <div><h3>{group.title}</h3><p>{group.description}</p></div>
+                  <span aria-hidden="true">↗</span>
+                </div>
+                <nav aria-label={group.title}>
+                  {group.links.map(item=><Link href={item.href} key={item.href}>{item.label}<span aria-hidden="true">↗</span></Link>)}
+                </nav>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="admin-dashboard-security" aria-label="Session status">
+          <div><span className="admin-dashboard-security-icon">✓</span><div><b>Secure administrator session</b><p>Authenticator verification is active for this session.</p></div></div>
+          <span className="admin-dashboard-project-state"><i /> SUPABASE CONNECTED</span>
+        </section>
+        <footer className="admin-dashboard-footer">Egyptian Discovery · All times shown in Cairo · EGP</footer>
+      </section>
+    </main>
+  );
 }
