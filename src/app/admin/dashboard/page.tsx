@@ -27,7 +27,7 @@ export default async function AdminDashboard() {
     supabase.from("destination_interests").select("customer_id",{count:"exact",head:true}),
   ]);
   const metrics=[
-    {name:"Destination interest",value:interests.error?"—":interests.count??0,note:"Customer interests",href:"/admin/destination-interest"},
+    {name:"Destination interest",value:interests.error?"—":interests.count??0,note:"Customer interests",href:"/admin/destinations#interest"},
     {name:"Published trips",value:trips.error?"—":trips.count??0,note:"Live catalogue",href:"/admin/trips"},
     {name:"Requests to review",value:requests.error?"—":requests.count??0,note:"Awaiting decision",href:"/admin/bookings"},
     {name:"Payments to verify",value:payments.error?"—":payments.count??0,note:"Manual review required",href:"/admin/bookings"},
@@ -40,7 +40,6 @@ export default async function AdminDashboard() {
   const workspaceGroups=[
     {title:"Journeys & bookings",description:"Keep the trip catalogue and guest requests up to date.",links:[
       {label:"Manage destinations",href:"/admin/destinations"},
-      {label:"Destination interest",href:"/admin/destination-interest"},
       {label:"Manage trips",href:"/admin/trips"},
       {label:"Bookings and payments",href:"/admin/bookings"},
       {label:"Confirmed reservations · Live",href:"/admin/bookings/confirmed"},

@@ -145,3 +145,5 @@
 .interest-admin-card > a:not(.primary-button), .destination-interest-label { color: var(--olive); font-weight: 600; }
 .destination-interest-panel { margin: 24px 0; }
 .destination-interest-panel button { margin-top: 12px; }
+.interest-admin-card h3 { margin: 0 0 8px; color: var(--ink); font-size: 1.3rem; font-weight: 700; }
+.interest-admin-card .admin-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
