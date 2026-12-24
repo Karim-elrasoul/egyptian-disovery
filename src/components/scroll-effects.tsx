@@ -53,19 +53,48 @@ export function Reveal({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+
+    const checkInView = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top <= window.innerHeight + 120) {
+        setVisible(true);
+        return true;
+      }
+      return false;
+    };
+
+    if (checkInView()) return;
+
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
+          if (entry.isIntersecting || entry.boundingClientRect.top <= window.innerHeight + 120) {
             setVisible(true);
             observer.unobserve(entry.target);
           }
         }
       },
-      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+      { threshold: 0.01, rootMargin: "120px 0px 120px 0px" }
     );
     observer.observe(el);
-    return () => observer.disconnect();
+
+    const onScrollOrHash = () => {
+      if (checkInView()) observer.disconnect();
+    };
+    window.addEventListener("scroll", onScrollOrHash, { passive: true });
+    window.addEventListener("hashchange", onScrollOrHash);
+
+    // Safety fallback so sections never remain permanently invisible
+    const fallbackTimer = window.setTimeout(() => {
+      checkInView();
+    }, 600);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", onScrollOrHash);
+      window.removeEventListener("hashchange", onScrollOrHash);
+      window.clearTimeout(fallbackTimer);
+    };
   }, []);
 
   return (

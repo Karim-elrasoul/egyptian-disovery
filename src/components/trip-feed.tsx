@@ -18,6 +18,7 @@ type Trip = {
   difficulty: string | null;
   departure_at: string | null;
   return_at: string | null;
+  booking_deadline_at: string | null;
   price_piasters: string | number | null;
   capacity: number | null;
   allocated_seats: number;
@@ -42,7 +43,7 @@ function formatEgp(value: string | number | null, locale: string) {
   const minor = BigInt(String(value ?? 0));
   const whole = minor / BigInt(100);
   const fraction = String(minor % BigInt(100)).padStart(2, "0");
-  return `${new Intl.NumberFormat(locale).format(whole)}.${fraction} ${locale === "ar-EG" ? "ج.م" : "EGP"}`;
+  return `${new Intl.NumberFormat(locale).format(whole)}.${fraction} ${locale === "ar-EG-u-nu-latn" ? "ج.م" : "EGP"}`;
 }
 
 export function TripFeed({
@@ -56,6 +57,7 @@ export function TripFeed({
 }) {
   const router = useRouter();
   const [trips, setTrips] = useState<Trip[]>([]);
+  const [now, setNow] = useState<string | null>(null);
   const [places, setPlaces] = useState<Place[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -103,7 +105,7 @@ export function TripFeed({
       const { data, error: tripError } = await supabase
         .from("trips")
         .select(
-          "id,slug,name_en,name_ar,story_en,story_ar,experience_type,difficulty,departure_at,return_at,price_piasters,capacity,allocated_seats,destination_id"
+          "id,slug,name_en,name_ar,story_en,story_ar,experience_type,difficulty,departure_at,return_at,booking_deadline_at,price_piasters,capacity,allocated_seats,destination_id"
         )
         .eq("status", "published")
         .gte("departure_at", new Date().toISOString())
@@ -134,6 +136,7 @@ export function TripFeed({
       } else {
         setTrips(rows);
       }
+      setNow(new Date().toISOString());
 
       const ids = [
         ...new Set(rows.flatMap((t) => (t.destination_id ? [t.destination_id] : []))),
@@ -173,7 +176,8 @@ export function TripFeed({
 
   async function toggleSaved(tripId: string) {
     if (!userId) {
-      router.push("/account/login");
+      const next = `${window.location.pathname}${window.location.search}`;
+      router.push(`/account/login?next=${encodeURIComponent(next)}`);
       return;
     }
     if (savingIds.has(tripId)) return;
@@ -262,6 +266,9 @@ export function TripFeed({
       (!to || (!!t.departure_at && t.departure_at.slice(0, 10) <= to));
     const difficultyOk = !difficulty || t.difficulty === difficulty;
     const available = t.capacity !== null && t.capacity - t.allocated_seats > 0;
+    const bookingClosed = Boolean(
+      now && t.booking_deadline_at && Date.parse(t.booking_deadline_at) < Date.parse(now)
+    );
     const duration =
       t.departure_at && t.return_at
         ? Math.max(
@@ -293,7 +300,7 @@ export function TripFeed({
       difficultyOk &&
       durationOk &&
       searchOk &&
-      (!onlyAvailable || available) &&
+      (!onlyAvailable || (available && !bookingClosed)) &&
       (!place || searchLocation.length > 0)
     );
   });
@@ -313,11 +320,12 @@ export function TripFeed({
           "يتم حالياً تجهيز جدول الرحلات القادم. يمكنك التواصل معنا لترتيب رحلة خاصة أو استكشاف الوجهات.",
         emptyFiltered: "لا توجد رحلات تطابق عوامل التصفية الحالية.",
         reset: "مسح الفلاتر",
-        whatsapp: "تواصل عبر واتساب",
+        whatsapp: "تواصل عبر ماسنجر",
         exploreDestinations: "تصفّح الوجهات",
         from: "ابتداءً من",
         seats: "مقعد متاح",
         full: "مكتملة",
+        bookingClosed: "انتهى الحجز",
         filters: "تصفية الرحلات",
         allPlaces: "كل الوجهات",
         allTypes: "كل الأنشطة",
@@ -338,14 +346,15 @@ export function TripFeed({
         loading: "Loading journeys…",
         retry: "Try again",
         empty:
-          "Our next seasonal departures are being finalized. Reach out on WhatsApp for a custom itinerary or browse our destinations.",
+          "Our next seasonal departures are being finalized. Reach out on Messenger for a custom itinerary or browse our destinations.",
         emptyFiltered: "No journeys match your current filters.",
         reset: "Reset filters",
-        whatsapp: "Message on WhatsApp",
+        whatsapp: "Message us on Messenger",
         exploreDestinations: "Browse destinations",
         from: "From",
         seats: "seats available",
         full: "Full",
+        bookingClosed: "Booking closed",
         filters: "Filter journeys",
         allPlaces: "All destinations",
         allTypes: "All experiences",
@@ -446,6 +455,7 @@ export function TripFeed({
                 min="0"
                 step="0.01"
                 inputMode="decimal"
+                placeholder="0"
                 value={minPrice}
                 onChange={(e) => setMinPrice(e.target.value)}
               />
@@ -457,6 +467,7 @@ export function TripFeed({
                 min="0"
                 step="0.01"
                 inputMode="decimal"
+                placeholder="10000"
                 value={maxPrice}
                 onChange={(e) => setMaxPrice(e.target.value)}
               />
@@ -483,6 +494,7 @@ export function TripFeed({
                 type="number"
                 min="1"
                 step="1"
+                placeholder="7"
                 value={maxDuration}
                 onChange={(e) => setMaxDuration(e.target.value)}
               />
@@ -541,7 +553,7 @@ export function TripFeed({
                 <a
                   className="primary-button"
                   style={{ marginTop: 0 }}
-                  href="https://wa.me/201063022060"
+                  href="https://m.me/egyptiandiscovery"
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -574,8 +586,11 @@ export function TripFeed({
               t.capacity === null
                 ? null
                 : Math.max(0, t.capacity - t.allocated_seats);
+            const bookingClosed = Boolean(
+              now && t.booking_deadline_at && Date.parse(t.booking_deadline_at) < Date.parse(now)
+            );
             const date = t.departure_at
-              ? new Intl.DateTimeFormat(rtl ? "ar-EG" : "en-EG", {
+              ? new Intl.DateTimeFormat(rtl ? "ar-EG-u-nu-latn" : "en-EG", {
                   day: "numeric",
                   month: "short",
                   year: "numeric",
@@ -585,7 +600,7 @@ export function TripFeed({
             return (
               <article className="trip-card" key={t.id}>
                 <div
-                  className="trip-card-art"
+                  className={`trip-card-art ${t.cover_url ? "has-photo" : ""}`}
                   style={t.cover_url ? { backgroundImage: `linear-gradient(135deg,#241e1a55,#241e1a44),url(${JSON.stringify(t.cover_url)})` } : undefined}
                 >
                   <span>
@@ -596,10 +611,27 @@ export function TripFeed({
                     type="button"
                     className="wishlist-button"
                     aria-pressed={savedIds.has(t.id)}
+                    aria-label={
+                      !userId
+                        ? rtl
+                          ? "سجّل الدخول لحفظ الرحلة"
+                          : "Sign in to save this trip"
+                        : savedIds.has(t.id)
+                          ? rtl
+                            ? "إزالة من المحفوظات"
+                            : "Remove from saved trips"
+                          : rtl
+                            ? "حفظ الرحلة"
+                            : "Save trip"
+                    }
                     disabled={savingIds.has(t.id)}
                     onClick={() => void toggleSaved(t.id)}
                     title={
-                      savedIds.has(t.id)
+                      !userId
+                        ? rtl
+                          ? "سجّل الدخول لحفظ الرحلة"
+                          : "Sign in to save this trip"
+                        : savedIds.has(t.id)
                         ? rtl
                           ? "إزالة من المحفوظات"
                           : "Remove from saved trips"
@@ -610,6 +642,11 @@ export function TripFeed({
                   >
                     {savedIds.has(t.id) ? "♥" : "♡"}
                   </button>
+                  {!t.cover_url && (
+                    <i className="trip-card-no-photo">
+                      {rtl ? "أضف صور الرحلة" : "Photos coming soon"}
+                    </i>
+                  )}
                 </div>
                 <Link
                   className="trip-card-copy"
@@ -629,12 +666,14 @@ export function TripFeed({
                     <span>{date}</span>
                     <b>
                       {words.from}{" "}
-                      {formatEgp(t.price_piasters, rtl ? "ar-EG" : "en-EG")}
+                      {formatEgp(t.price_piasters, rtl ? "ar-EG-u-nu-latn" : "en-EG")}
                     </b>
                   </div>
                   <div className="trip-card-bottom">
                     <span>
-                      {seats === null
+                      {bookingClosed
+                        ? words.bookingClosed
+                        : seats === null
                         ? ""
                         : seats > 0
                           ? `${seats} ${words.seats}`
@@ -645,7 +684,7 @@ export function TripFeed({
                     </span>
                   </div>
                 </Link>
-                {seats === 0 && <WaitlistAction tripId={t.id} ar={rtl} />}
+                {seats === 0 && !bookingClosed && <WaitlistAction tripId={t.id} ar={rtl} />}
               </article>
             );
           })}

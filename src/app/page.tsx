@@ -4,7 +4,23 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Reveal, useHeroParallax } from "@/components/scroll-effects";
 import { SiteFooter, SiteHeader, type Locale } from "@/components/site-shell";
-import { TripFeed } from "@/components/trip-feed";
+import { HomeTripSlider } from "@/components/home-trip-slider";
+import { HomeLeaderboard } from "@/components/home-leaderboard";
+import { DestinationMap } from "@/components/destination-map";
+import { HomeFeaturedStore } from "@/components/home-featured-store";
+import { createClient } from "@/lib/supabase/client";
+
+type FeaturedTrip = {
+  slug: string;
+  name_en: string | null;
+  name_ar: string | null;
+  departure_at: string;
+  price_piasters: number | null;
+  destination_name_en: string | null;
+  destination_name_ar: string | null;
+  governorate: string | null;
+  image_url: string | null;
+};
 
 const pageCopy = {
   en: {
@@ -17,21 +33,8 @@ const pageCopy = {
     explore: "Explore Journeys",
     destinations: "Browse Destinations",
     scrollCue: "Scroll to explore",
-    stats: [
-      { value: "Max 14", label: "Travellers per group" },
-      { value: "4 Regions", label: "Desert, Sinai, Nile & Red Sea" },
-      { value: "100%", label: "Locally guided routes" },
-    ],
-    heroTag: "WESTERN DESERT · EGYPT",
-    heroCaption: "Where the horizon opens up",
-    heroFloat: "2027 SEASON LIVE",
-    ticker: [
-      "DESERT CAMPS",
-      "SINAI TRAILS",
-      "RED SEA REEFS",
-      "HIDDEN OASES",
-      "SMALL GROUPS",
-    ],
+    featuredLabel: "NEXT DEPARTURE",
+    featuredFallback: "See the journeys currently available",
     reasonLabel: "A DIFFERENT KIND OF GETAWAY",
     reasonTitle:
       "For the curious, the outdoorsy, and the let’s-see-where-this-goes.",
@@ -55,50 +58,23 @@ const pageCopy = {
         text: "We leave room for sunrise tea, unexpected detours, and quiet moments in places few travellers reach.",
       },
     ],
-    kindsLabel: "PICK A DIRECTION",
-    kindsTitle: "The outside is calling.",
     allTrips: "View all journeys",
-    kinds: [
-      {
-        title: "Desert Nights",
-        tag: "WHITE DESERT & SIWA",
-        query: "desert",
-      },
-      {
-        title: "Trails & Peaks",
-        tag: "SINAI HIGHLANDS",
-        query: "mountain",
-      },
-      {
-        title: "Red Sea Days",
-        tag: "DAHAB & SOUTH",
-        query: "sea",
-      },
-      {
-        title: "Places Less Travelled",
-        tag: "OASES & NILE",
-        query: "oasis",
-      },
-    ],
-    kindsLink: "Explore routes",
     tripsLabel: "NEXT DEPARTURES",
     tripsTitle: "Upcoming journeys",
-    destinationsLabel: "A MAP FULL OF MAYBES",
-    destinationsTitle: "Egypt keeps a few secrets.",
-    destinationsText:
-      "Trace a path from the high granite peaks of Sinai to the salt lakes of Siwa and the reefs of the south.",
+    destinationsLabel: "DESTINATIONS ON THE MAP",
+    destinationsTitle: "Find the places we go.",
+    destinationsText: "Explore every destination currently published on Egyptian Discovery.",
     destinationsLink: "Explore Destinations",
-    mapCaption: "SIWA OASIS · WESTERN DESERT",
-    storeLabel: "GOOD GEAR, GOOD TO GO",
-    storeTitle: "Practical essentials for the way.",
-    storeText:
-      "Field-tested outdoor gear, hydration bottles, and desert-ready packs curated for our expeditions.",
+    mapRegionalNote: "Regional pins are approximate until exact coordinates are added.",
+    storeLabel: "FROM THE OUTDOOR STORE",
+    storeTitle: "Gear worth taking along.",
+    storeText: "A handpicked set of real products from our store, with current product photos and prices.",
     storeLink: "Visit Outdoor Store",
     contactLabel: "PLAN YOUR TRIP",
     contactTitle: "Let’s find your kind of Egypt.",
     contactText:
-      "Not sure which route fits your dates or pace? Message our team directly on WhatsApp and we’ll help you choose.",
-    contactLink: "Talk to us on WhatsApp",
+      "Not sure which route fits your dates or pace? Message our team directly on Messenger and we’ll help you choose.",
+    contactLink: "Talk to us on Messenger",
   },
   ar: {
     titleTag: "Egyptian Discovery — رحلات استكشافية حديثة في مصر",
@@ -110,21 +86,8 @@ const pageCopy = {
     explore: "استكشف الرحلات",
     destinations: "تصفّح الوجهات",
     scrollCue: "اسحب للاستكشاف",
-    stats: [
-      { value: "١٤ فرداً", label: "الحد الأقصى للمجموعة" },
-      { value: "٤ أقاليم", label: "الصحراء، سيناء، النيل والبحر الأحمر" },
-      { value: "١٠٠٪", label: "مسارات بقيادة محلية" },
-    ],
-    heroTag: "الصحراء الغربية · مصر",
-    heroCaption: "حيث ينفتح الأفق على المجهول",
-    heroFloat: "موسم ٢٠٢٧ متاح",
-    ticker: [
-      "مخيمات صحراوية",
-      "دروب سيناء",
-      "شعاب البحر الأحمر",
-      "واحات مخفية",
-      "مجموعات صغيرة",
-    ],
+    featuredLabel: "المغادرة القادمة",
+    featuredFallback: "تعرّف على الرحلات المتاحة حالياً",
     reasonLabel: "مغامرة من نوع مختلف",
     reasonTitle:
       "للفضوليين ومحبي الطبيعة وكل من يقول: لنرَ إلى أين يقودنا الطريق.",
@@ -148,73 +111,29 @@ const pageCopy = {
         text: "نترك مساحة لشاي الشروق، والتوقفات العفوية، ولحظات السكون في أماكن قلّما يصلها المسافرون.",
       },
     ],
-    kindsLabel: "اختر اتجاهك",
-    kindsTitle: "الطبيعة تناديك.",
     allTrips: "كل الرحلات",
-    kinds: [
-      {
-        title: "ليالٍ صحراوية",
-        tag: "الصحراء البيضاء وسيوة",
-        query: "desert",
-      },
-      {
-        title: "دروب وقمم",
-        tag: "مرتفعات سيناء",
-        query: "mountain",
-      },
-      {
-        title: "أيام البحر الأحمر",
-        tag: "دهب والجنوب",
-        query: "sea",
-      },
-      {
-        title: "أماكن أقل شهرة",
-        tag: "الواحات والنيل",
-        query: "oasis",
-      },
-    ],
-    kindsLink: "اكتشف المسارات",
     tripsLabel: "المغادرات القادمة",
     tripsTitle: "الرحلات القادمة",
-    destinationsLabel: "خريطة مليئة بالاحتمالات",
-    destinationsTitle: "في مصر أسرار تستحق الاكتشاف.",
-    destinationsText:
-      "ارسم طريقك من قمم جرانيت سيناء الشاهقة إلى بحيرات الملح في سيوة وشعاب الجنوب.",
+    destinationsLabel: "الوجهات على الخريطة",
+    destinationsTitle: "تعرّف على الأماكن التي نزورها.",
+    destinationsText: "استكشف الوجهات المنشورة حالياً على موقع Egyptian Discovery.",
     destinationsLink: "استكشف الوجهات",
-    mapCaption: "واحة سيوة · الصحراء الغربية",
-    storeLabel: "معدات مناسبة للطريق",
-    storeTitle: "مستلزمات عملية لرحلتك القادمة.",
-    storeText:
-      "معدات خارجية مجرّبة ومستلزمات أساسية مختارة بعناية لتناسب مغامراتك.",
+    mapRegionalNote: "المواقع الإقليمية تقريبية حتى إضافة الإحداثيات الدقيقة.",
+    storeLabel: "من متجر الرحلات",
+    storeTitle: "معدات ترافقك في الطريق.",
+    storeText: "مجموعة مختارة من المنتجات المتاحة في متجرنا، بصورها وأسعارها الحالية.",
     storeLink: "زيارة متجر الرحلات",
     contactLabel: "خطّط لرحلتك",
     contactTitle: "لنجد مصر التي تناسبك.",
     contactText:
-      "لست متأكداً أي مسار يناسب موعدك أو مستواك؟ راسل فريقنا مباشرة على واتساب وسنساعدك في الاختيار.",
-    contactLink: "تواصل معنا على واتساب",
+      "لست متأكداً أي مسار يناسب موعدك أو مستواك؟ راسل فريقنا مباشرة على ماسنجر وسنساعدك في الاختيار.",
+    contactLink: "تواصل معنا على ماسنجر",
   },
 } as const;
 
-const photos = {
-  hero: "https://images.unsplash.com/photo-1742496462383-990f244c9058?auto=format&fit=crop&w=1600&q=88",
-  desert:
-    "https://images.unsplash.com/photo-1695642351385-206661a00e72?auto=format&fit=crop&w=900&q=82",
-  mountains:
-    "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=900&q=82",
-  sea: "https://images.unsplash.com/photo-1700482323555-182b61c90794?auto=format&fit=crop&w=900&q=82",
-  oasis:
-    "https://images.unsplash.com/photo-1539768942893-daf53e448371?auto=format&fit=crop&w=900&q=82",
-  map: "https://images.unsplash.com/photo-1652375972258-1929f0160f25?auto=format&fit=crop&w=1200&q=84",
-  gear1:
-    "https://images.unsplash.com/photo-1501555088652-021faa106b9b?auto=format&fit=crop&w=900&q=82",
-  gear2:
-    "https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=900&q=82",
-};
-
-const kindPhotos = [photos.desert, photos.mountains, photos.sea, photos.oasis];
-
 export default function Home() {
   const [language, setLanguage] = useState<Locale>("en");
+  const [featuredTrip, setFeaturedTrip] = useState<FeaturedTrip | null>(null);
   const scrollY = useHeroParallax();
   const rtl = language === "ar";
   const copy = pageCopy[language];
@@ -230,6 +149,51 @@ export default function Home() {
   useEffect(() => {
     document.title = copy.titleTag;
   }, [copy.titleTag]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadFeaturedTrip() {
+      try {
+        const supabase = createClient();
+        const { data: trip } = await supabase
+          .from("trips")
+          .select("id,slug,name_en,name_ar,departure_at,price_piasters,destination_id")
+          .eq("status", "published")
+          .not("departure_at", "is", null)
+          .gte("departure_at", new Date().toISOString())
+          .order("departure_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+
+        if (!trip || !active) return;
+        const [{ data: destination }, { data: media }] = await Promise.all([
+          trip.destination_id
+            ? supabase.from("destinations").select("name_en,name_ar,governorate").eq("id", trip.destination_id).maybeSingle()
+            : Promise.resolve({ data: null }),
+          supabase.from("trip_media").select("storage_path").eq("trip_id", trip.id).eq("media_kind", "image").order("sort_order").limit(1),
+        ]);
+        const storagePath = media?.[0]?.storage_path;
+        const imageUrl = storagePath ? supabase.storage.from("adventure-media").getPublicUrl(storagePath).data.publicUrl : null;
+        if (active) {
+          setFeaturedTrip({
+            slug: trip.slug,
+            name_en: trip.name_en,
+            name_ar: trip.name_ar,
+            departure_at: trip.departure_at!,
+            price_piasters: trip.price_piasters,
+            destination_name_en: destination?.name_en ?? null,
+            destination_name_ar: destination?.name_ar ?? null,
+            governorate: destination?.governorate ?? null,
+            image_url: imageUrl,
+          });
+        }
+      } catch {
+        if (active) setFeaturedTrip(null);
+      }
+    }
+    void loadFeaturedTrip();
+    return () => { active = false; };
+  }, []);
 
   return (
     <main
@@ -248,7 +212,7 @@ export default function Home() {
           className="ed-hero-bg"
           aria-hidden="true"
           style={{
-            backgroundImage: `url("${photos.hero}")`,
+            backgroundImage: 'url("https://images.unsplash.com/photo-1742496462383-990f244c9058?auto=format&fit=crop&w=1600&q=88")',
             transform: `translate3d(0, ${scrollY * 0.22}px, 0) scale(${1 + scrollY * 0.0003})`,
           }}
         />
@@ -279,14 +243,6 @@ export default function Home() {
               </Link>
             </div>
 
-            <div className="ed-hero-stats">
-              {copy.stats.map((stat) => (
-                <div className="ed-hero-stat" key={stat.label}>
-                  <strong>{stat.value}</strong>
-                  <span>{stat.label}</span>
-                </div>
-              ))}
-            </div>
           </div>
 
           <div
@@ -295,48 +251,76 @@ export default function Home() {
               transform: `translate3d(0, ${-scrollY * 0.08}px, 0)`,
             }}
           >
-            <div className="ed-hero-card">
+            <Link
+              className="ed-hero-card"
+              href={featuredTrip ? `/trips/${featuredTrip.slug}?lang=${language}` : `/trips?lang=${language}`}
+            >
               <div
                 className="ed-hero-img"
-                style={{ backgroundImage: `url("${photos.hero}")` }}
+                style={{
+                  backgroundImage: `url("${featuredTrip?.image_url || "https://images.unsplash.com/photo-1695642351385-206661a00e72?auto=format&fit=crop&w=1200&q=84"}")`,
+                }}
                 role="img"
                 aria-label={
-                  rtl
-                    ? "واحة مصرية وسط الصحراء"
-                    : "An Egyptian oasis surrounded by desert"
+                  featuredTrip
+                    ? (rtl ? featuredTrip.name_ar ?? featuredTrip.name_en ?? "رحلة قادمة" : featuredTrip.name_en ?? featuredTrip.name_ar ?? "Upcoming journey")
+                    : (rtl ? "رحلات مصر" : "Journeys in Egypt")
                 }
               />
               <div className="ed-hero-scrim" aria-hidden="true" />
-              <span className="ed-hero-float">{copy.heroFloat}</span>
+              <span className="ed-hero-float">{featuredTrip ? new Intl.DateTimeFormat(rtl ? "ar-EG-u-nu-latn" : "en-EG", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Cairo" }).format(new Date(featuredTrip.departure_at)) : (rtl ? "موسم ٢٠٢٧" : "2027 SEASON")}</span>
               <div className="ed-hero-caption">
-                <small>{copy.heroTag}</small>
-                <b>{copy.heroCaption}</b>
+                <small>{featuredTrip ? [rtl ? featuredTrip.destination_name_ar ?? featuredTrip.destination_name_en : featuredTrip.destination_name_en ?? featuredTrip.destination_name_ar, featuredTrip.governorate].filter(Boolean).join(" · ") : copy.featuredLabel}</small>
+                <b>{featuredTrip ? (rtl ? featuredTrip.name_ar ?? featuredTrip.name_en : featuredTrip.name_en ?? featuredTrip.name_ar) : copy.featuredFallback}</b>
               </div>
-            </div>
+            </Link>
           </div>
         </div>
 
-        <a href="#approach" className="ed-scroll-cue">
+        <a href="#journeys" className="ed-scroll-cue">
           <span>{copy.scrollCue}</span>
           <span aria-hidden="true">↓</span>
         </a>
       </section>
 
-      <div
-        className="ed-marquee"
-        aria-label={rtl ? "أنواع المغامرات" : "Expedition highlights"}
-      >
-        {[0, 1].map((dup) => (
-          <div className="ed-marquee-track" key={dup} aria-hidden={dup === 1}>
-            {copy.ticker.map((word) => (
-              <span className="ed-marquee-item" key={`${dup}-${word}`}>
-                {word}
-                <i aria-hidden="true">✦</i>
-              </span>
-            ))}
+      <HomeLeaderboard language={language} />
+
+      <section className="ed-upcoming-band" id="journeys">
+        <div className="ed-upcoming-inner">
+          <Reveal className="ed-section-head">
+            <div>
+              <span className="expedition-kicker">{copy.tripsLabel}</span>
+              <h2>{copy.tripsTitle}</h2>
+            </div>
+            <Link className="text-link" href={`/trips?lang=${language}`}>
+              {copy.allTrips}
+              <span aria-hidden="true">{arrow}</span>
+            </Link>
+          </Reveal>
+          <HomeTripSlider language={language} />
+        </div>
+      </section>
+
+      <section className="ed-section" style={{ paddingTop: 0 }}>
+        <Reveal variant="scale">
+          <div className="ed-map-band">
+            <div className="ed-map-visual">
+              <DestinationMap language={language} regionalNote={copy.mapRegionalNote} />
+            </div>
+            <div className="ed-map-copy">
+              <span className="expedition-kicker">{copy.destinationsLabel}</span>
+              <h2>{copy.destinationsTitle}</h2>
+              <p>{copy.destinationsText}</p>
+              <Link className="ed-btn-primary" href={`/destinations?lang=${language}`}>
+                {copy.destinationsLink}
+                <span aria-hidden="true">{arrow}</span>
+              </Link>
+            </div>
           </div>
-        ))}
-      </div>
+        </Reveal>
+      </section>
+
+      <HomeFeaturedStore language={language} title={copy.storeTitle} intro={copy.storeText} storeLink={copy.storeLink} />
 
       <section className="ed-section" id="approach">
         <Reveal className="ed-approach-grid">
@@ -352,7 +336,6 @@ export default function Home() {
             </Link>
           </div>
         </Reveal>
-
         <div className="ed-pillars">
           {copy.pillars.map((pillar, idx) => (
             <Reveal key={pillar.num} delay={idx * 110}>
@@ -366,124 +349,6 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="ed-kinds-band">
-        <div className="ed-kinds-inner">
-          <Reveal className="ed-section-head">
-            <div>
-              <span className="expedition-kicker">{copy.kindsLabel}</span>
-              <h2>{copy.kindsTitle}</h2>
-            </div>
-            <Link className="text-link" href={`/trips?lang=${language}`}>
-              {copy.allTrips}
-              <span aria-hidden="true">{arrow}</span>
-            </Link>
-          </Reveal>
-
-          <div className="ed-kind-grid">
-            {copy.kinds.map((kind, index) => (
-              <Reveal key={kind.query} delay={index * 100} variant="scale">
-                <Link
-                  className="ed-kind-card"
-                  href={`/trips?q=${kind.query}&lang=${language}`}
-                >
-                  <div
-                    className="ed-kind-bg"
-                    style={{ backgroundImage: `url("${kindPhotos[index]}")` }}
-                    aria-hidden="true"
-                  />
-                  <div className="ed-kind-top">
-                    <span className="ed-kind-index">0{index + 1}</span>
-                    <span className="ed-kind-tag">{kind.tag}</span>
-                  </div>
-                  <div className="ed-kind-bottom">
-                    <h3>{kind.title}</h3>
-                    <span>
-                      {copy.kindsLink}
-                      <i aria-hidden="true">{arrow}</i>
-                    </span>
-                  </div>
-                </Link>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="ed-upcoming-band" id="journeys">
-        <div className="ed-upcoming-inner">
-          <Reveal className="ed-section-head">
-            <div>
-              <span className="expedition-kicker">{copy.tripsLabel}</span>
-              <h2>{copy.tripsTitle}</h2>
-            </div>
-            <Link className="text-link" href={`/trips?lang=${language}`}>
-              {copy.allTrips}
-              <span aria-hidden="true">{arrow}</span>
-            </Link>
-          </Reveal>
-          <Reveal delay={120}>
-            <TripFeed language={language} compact />
-          </Reveal>
-        </div>
-      </section>
-
-      <section className="ed-section" style={{ paddingTop: 0 }}>
-        <Reveal variant="scale">
-          <div className="ed-map-band">
-            <div
-              className="ed-map-visual"
-              style={{ backgroundImage: `url("${photos.map}")` }}
-              role="img"
-              aria-label={
-                rtl ? "كثبان رملية في سيوة" : "Sand dunes in Siwa, Egypt"
-              }
-            >
-              <div className="ed-map-pin">EG</div>
-              <span className="ed-map-caption">{copy.mapCaption}</span>
-            </div>
-            <div className="ed-map-copy">
-              <span className="expedition-kicker">
-                {copy.destinationsLabel}
-              </span>
-              <h2>{copy.destinationsTitle}</h2>
-              <p>{copy.destinationsText}</p>
-              <Link
-                className="ed-btn-primary"
-                href={`/destinations?lang=${language}`}
-              >
-                {copy.destinationsLink}
-                <span aria-hidden="true">{arrow}</span>
-              </Link>
-            </div>
-          </div>
-        </Reveal>
-      </section>
-
-      <section className="ed-gear-band">
-        <div className="ed-gear-inner">
-          <Reveal variant="left">
-            <div className="ed-gear-collage" aria-hidden="true">
-              <div style={{ backgroundImage: `url("${photos.gear1}")` }} />
-              <div style={{ backgroundImage: `url("${photos.gear2}")` }} />
-            </div>
-          </Reveal>
-          <Reveal variant="right" delay={120}>
-            <div className="ed-gear-copy">
-              <span className="expedition-kicker">{copy.storeLabel}</span>
-              <h2>{copy.storeTitle}</h2>
-              <p>{copy.storeText}</p>
-              <Link
-                className="ed-btn-primary"
-                href={`/store?lang=${language}`}
-              >
-                {copy.storeLink}
-                <span aria-hidden="true">{arrow}</span>
-              </Link>
-            </div>
-          </Reveal>
-        </div>
-      </section>
-
       <section className="ed-contact-band" id="contact">
         <Reveal>
           <span className="expedition-kicker">{copy.contactLabel}</span>
@@ -492,7 +357,7 @@ export default function Home() {
           <div className="ed-contact-actions">
             <a
               className="ed-btn-gold"
-              href="https://wa.me/201063022060"
+              href="https://m.me/egyptiandiscovery"
               target="_blank"
               rel="noreferrer"
             >

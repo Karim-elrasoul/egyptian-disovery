@@ -21,9 +21,9 @@ export async function GET(request: Request) {
   const end = new Date(`${to}T00:00:00.000Z`); end.setUTCDate(end.getUTCDate() + 1);
   const endExclusive = end.toISOString();
   const [tripPayments, tripRefunds, storePayments, storeRefunds, supplierCosts] = await Promise.all([
-    supabase.from("payment_submissions").select("booking_id,amount_piasters,payment_method,transaction_reference,verified_at").in("status", ["verified", "refund_pending", "partially_refunded", "refunded"]).gte("verified_at", start).lt("verified_at", endExclusive).limit(5000),
+    supabase.from("payment_submissions").select("booking_id,amount_piasters,payment_method,evidence_path,verified_at").in("status", ["verified", "refund_pending", "partially_refunded", "refunded"]).gte("verified_at", start).lt("verified_at", endExclusive).limit(5000),
     supabase.from("booking_refunds").select("booking_id,amount_piasters,external_reference,refunded_at,note").gte("refunded_at", start).lt("refunded_at", endExclusive).limit(5000),
-    supabase.from("store_payments").select("order_id,amount_piasters,payment_method,transaction_reference,reviewed_at").in("status", ["verified", "partially_refunded", "refunded"]).gte("reviewed_at", start).lt("reviewed_at", endExclusive).limit(5000),
+    supabase.from("store_payments").select("order_id,amount_piasters,payment_method,payment_proof_path,reviewed_at").in("status", ["verified", "partially_refunded", "refunded"]).gte("reviewed_at", start).lt("reviewed_at", endExclusive).limit(5000),
     supabase.from("store_order_refunds").select("order_id,amount_piasters,external_reference,refunded_at,reason").gte("refunded_at", start).lt("refunded_at", endExclusive).limit(5000),
     supabase.from("trip_supplier_costs").select("trip_id,supplier_id,cost_type,amount_piasters,paid_at,external_reference").not("paid_at", "is", null).gte("paid_at", start).lt("paid_at", endExclusive).limit(5000),
   ]);
@@ -40,12 +40,12 @@ export async function GET(request: Request) {
   const bookingMap = new Map((bookings ?? []).map((row) => [row.id, row]));
   const tripMap = new Map((trips ?? []).map((row) => [row.id, row]));
   const supplierMap = new Map((suppliers ?? []).map((row) => [row.id, row]));
-  const rows: string[][] = [["date_utc", "record_type", "reference", "description", "method_or_cost_type", "amount_egp"]];
-  for (const row of tripPayments.data ?? []) { const booking = row.booking_id ? bookingMap.get(row.booking_id) : undefined; rows.push([row.verified_at ?? "", "trip_payment", booking?.reference ?? row.booking_id ?? "", "Trip customer payment", row.payment_method, piastresToEgp(row.amount_piasters)]); }
-  for (const row of tripRefunds.data ?? []) rows.push([row.refunded_at, "trip_refund", row.external_reference ?? row.booking_id ?? "", row.note ?? "Manual trip refund", "manual refund", `-${piastresToEgp(row.amount_piasters)}`]);
-  for (const row of storePayments.data ?? []) rows.push([row.reviewed_at ?? "", "store_payment", row.order_id, "Store customer payment", row.payment_method, piastresToEgp(row.amount_piasters)]);
-  for (const row of storeRefunds.data ?? []) rows.push([row.refunded_at, "store_refund", row.external_reference ?? row.order_id, row.reason, "manual refund", `-${piastresToEgp(row.amount_piasters)}`]);
-  for (const row of supplierCosts.data ?? []) { const trip = tripMap.get(row.trip_id); const supplier = supplierMap.get(row.supplier_id); rows.push([row.paid_at ?? "", "supplier_cost", row.external_reference ?? row.trip_id, `${trip?.name_en ?? trip?.name_ar ?? "Trip"} · ${supplier?.name ?? "Supplier"}`, row.cost_type, `-${piastresToEgp(row.amount_piasters)}`]); }
+  const rows: string[][] = [["date_utc", "record_type", "reference", "description", "method_or_cost_type", "amount_egp", "proof_photo_path"]];
+  for (const row of tripPayments.data ?? []) { const booking = row.booking_id ? bookingMap.get(row.booking_id) : undefined; rows.push([row.verified_at ?? "", "trip_payment", booking?.reference ?? row.booking_id ?? "", "Trip customer payment", row.payment_method, piastresToEgp(row.amount_piasters), row.evidence_path ?? ""]); }
+  for (const row of tripRefunds.data ?? []) rows.push([row.refunded_at, "trip_refund", row.booking_id ?? "", row.note ?? "Manual trip refund", "manual refund", `-${piastresToEgp(row.amount_piasters)}`, /^[0-9a-f]{8}-[0-9a-f-]{27}\/refund\//i.test(row.external_reference ?? "") ? row.external_reference! : ""]);
+  for (const row of storePayments.data ?? []) rows.push([row.reviewed_at ?? "", "store_payment", row.order_id, "Store customer payment", row.payment_method, piastresToEgp(row.amount_piasters), row.payment_proof_path ?? ""]);
+  for (const row of storeRefunds.data ?? []) rows.push([row.refunded_at, "store_refund", row.order_id, row.reason, "manual refund", `-${piastresToEgp(row.amount_piasters)}`, /^[0-9a-f]{8}-[0-9a-f-]{27}\/refund\//i.test(row.external_reference ?? "") ? row.external_reference! : ""]);
+  for (const row of supplierCosts.data ?? []) { const trip = tripMap.get(row.trip_id); const supplier = supplierMap.get(row.supplier_id); rows.push([row.paid_at ?? "", "supplier_cost", row.trip_id, `${trip?.name_en ?? trip?.name_ar ?? "Trip"} · ${supplier?.name ?? "Supplier"}`, row.cost_type, `-${piastresToEgp(row.amount_piasters)}`, /^[0-9a-f]{8}-[0-9a-f-]{27}\/supplier-cost\//i.test(row.external_reference ?? "") ? row.external_reference! : ""]); }
   const content = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
   return new NextResponse(content, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="egypt-discovery-finance-${from}-to-${to}.csv"`, "Cache-Control": "private, no-store" } });
 }

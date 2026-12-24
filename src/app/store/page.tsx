@@ -95,7 +95,7 @@ export default async function StorePage({
 
   const money = (amount: string | number) => {
     const value = BigInt(String(amount));
-    return `${new Intl.NumberFormat(ar ? "ar-EG" : "en-EG").format(value / 100n)}.${String(value % 100n).padStart(2, "0")} ${ar ? "ج.م" : "EGP"}`;
+    return `${new Intl.NumberFormat(ar ? "ar-EG-u-nu-latn" : "en-EG").format(value / 100n)}.${String(value % 100n).padStart(2, "0")} ${ar ? "ج.م" : "EGP"}`;
   };
 
   return (
@@ -124,8 +124,8 @@ export default async function StorePage({
           <div className="trip-feed-state">
             <p>
               {ar
-                ? "نجهّز حالياً تشكيلة المتجر الجديدة للموسم القادم. تواصل معنا عبر واتساب لأي استفسار عن المعدات."
-                : "Our next batch of outdoor gear is being stocked for the upcoming season. Message us on WhatsApp if you need packing advice."}
+                ? "نجهّز حالياً تشكيلة المتجر الجديدة للموسم القادم. تواصل معنا عبر ماسنجر لأي استفسار عن المعدات."
+                : "Our next batch of outdoor gear is being stocked for the upcoming season. Message us on Messenger if you need packing advice."}
             </p>
             <div className="trip-feed-empty-actions">
               <Link
@@ -160,7 +160,9 @@ export default async function StorePage({
                 return lowest === null || price < lowest ? price : lowest;
               }, null);
               const productPhotos = photosByProduct[p.id] ?? [];
-              const heroImage = productPhotos[0] ?? p.image_url;
+              const rawHero = productPhotos[0] ?? p.image_url;
+              const heroImage =
+                rawHero && !rawHero.includes("example.com") ? rawHero : null;
               return (
                 <article className="store-product-card" key={p.id}>
                   <Link
@@ -173,9 +175,12 @@ export default async function StorePage({
                     style={
                       heroImage
                         ? {
-                            backgroundImage: `linear-gradient(#302b2430,#302b2430),url(${JSON.stringify(heroImage)})`,
+                            backgroundImage: `linear-gradient(180deg, rgba(20,16,12,0.18), rgba(20,16,12,0.35)),url(${JSON.stringify(heroImage)})`,
                           }
-                        : {}
+                        : {
+                            backgroundImage:
+                              "linear-gradient(135deg, #c98a5b 0%, #7c4a36 55%, #30221a 100%)",
+                          }
                     }
                   >
                     <span>

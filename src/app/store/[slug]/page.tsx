@@ -79,7 +79,7 @@ export default async function StoreProductPage({
   const prices = variants.map((variant) => BigInt(String(variant.price_piasters)));
   const lowest = prices.length ? prices.reduce((a, b) => (a < b ? a : b)) : null;
   const money = (amount: bigint) =>
-    `${new Intl.NumberFormat(ar ? "ar-EG" : "en-EG").format(amount / 100n)}.${String(amount % 100n).padStart(2, "0")} ${ar ? "ج.م" : "EGP"}`;
+    `${new Intl.NumberFormat(ar ? "ar-EG-u-nu-latn" : "en-EG").format(amount / 100n)}.${String(amount % 100n).padStart(2, "0")} ${ar ? "ج.م" : "EGP"}`;
   const title = ar ? product.name_ar : product.name_en;
   const description = ar ? product.description_ar : product.description_en;
 

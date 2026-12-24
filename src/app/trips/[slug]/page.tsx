@@ -3,7 +3,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/site-shell";
 import { createClient } from "@/lib/supabase/server";
-import { BookingRequestForm } from "./booking-request-form";
+import { BookingDeadlineGate } from "./booking-deadline-gate";
 
 export const instant = false;
 type Item = Record<string, unknown>;
@@ -87,22 +87,22 @@ export default async function TripDetail({
   };
   let storeSuggestions: StoreSuggestion[] = [];
   try {
+    const { data: recommendationRows } = await s
+      .from("trip_store_recommendations")
+      .select("product_id,sort_order")
+      .eq("trip_id", trip.id)
+      .order("sort_order");
+    const selectedIds = (recommendationRows ?? []).map((row) => row.product_id);
+    if (selectedIds.length === 0) throw new Error("no_recommendations");
     const { data: products } = await s
       .from("store_products")
       .select("id,slug,name_en,name_ar,category,image_url")
       .eq("status", "published")
-      .order("created_at", { ascending: false })
-      .limit(12);
-    const allProducts = products ?? [];
-    const terms = [trip.experience_type, place?.name_en, place?.name_ar]
-      .filter(Boolean)
-      .map((term) => String(term).trim().toLocaleLowerCase());
-    const matching = allProducts.filter((product) => {
-      const category = product.category?.trim().toLocaleLowerCase();
-      return category && terms.some((term) => category.includes(term) || term.includes(category));
-    });
-    const selected = (matching.length ? matching : allProducts).slice(0, 3);
-    const selectedIds = selected.map((product) => product.id);
+      .in("id", selectedIds);
+    const productsById = new Map((products ?? []).map((product) => [product.id, product]));
+    const selected = selectedIds
+      .map((productId) => productsById.get(productId))
+      .filter((product): product is NonNullable<typeof product> => Boolean(product));
     const photoByProduct = new Map<string, string>();
     if (selectedIds.length) {
       const { data: productPhotos } = await s
@@ -143,17 +143,17 @@ export default async function TripDetail({
     timeZone: "Africa/Cairo",
   };
   const date = trip.departure_at
-    ? new Intl.DateTimeFormat(ar ? "ar-EG" : "en-EG", dateOpts).format(
+    ? new Intl.DateTimeFormat(ar ? "ar-EG-u-nu-latn" : "en-EG", dateOpts).format(
         new Date(trip.departure_at)
       )
     : "";
   const end = trip.return_at
-    ? new Intl.DateTimeFormat(ar ? "ar-EG" : "en-EG", dateOpts).format(
+    ? new Intl.DateTimeFormat(ar ? "ar-EG-u-nu-latn" : "en-EG", dateOpts).format(
         new Date(trip.return_at)
       )
     : "";
   const piasters = BigInt(String(trip.price_piasters ?? 0));
-  const price = `${new Intl.NumberFormat(ar ? "ar-EG" : "en-EG").format(piasters / BigInt(100))}.${String(piasters % BigInt(100)).padStart(2, "0")} ${ar ? "ج.م" : "EGP"}`;
+  const price = `${new Intl.NumberFormat(ar ? "ar-EG-u-nu-latn" : "en-EG").format(piasters / BigInt(100))}.${String(piasters % BigInt(100)).padStart(2, "0")} ${ar ? "ج.م" : "EGP"}`;
   const availability =
     trip.capacity === null
       ? null
@@ -312,7 +312,8 @@ export default async function TripDetail({
 
         <section className="trip-detail-section">
           <h2>{ar ? "اطلب الحجز" : "Request a place"}</h2>
-          <BookingRequestForm
+          <BookingDeadlineGate
+            deadline={trip.booking_deadline_at}
             tripId={trip.id}
             slug={trip.slug}
             pricePiasters={String(trip.price_piasters ?? 0)}

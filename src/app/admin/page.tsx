@@ -12,7 +12,7 @@ export default function AdminSignIn() {
   const router=useRouter();
   const [email,setEmail]=useState(""); const [password,setPassword]=useState("");
   const [step,setStep]=useState<Step>("password"); const [code,setCode]=useState("");
-  const [factorId,setFactorId]=useState(""); const [challengeId,setChallengeId]=useState("");
+  const [factorId,setFactorId]=useState("");
   const [qr,setQr]=useState(""); const [secret,setSecret]=useState("");
   const [busy,setBusy]=useState(false); const [error,setError]=useState("");
   const resumeStarted=useRef(false);
@@ -38,7 +38,7 @@ export default function AdminSignIn() {
       if(verified){
         const challenge=await supabase.auth.mfa.challenge({factorId:verified.id});
         if(challenge.error) throw challenge.error;
-        setFactorId(verified.id);setChallengeId(challenge.data.id);setStep("totp");
+        setFactorId(verified.id);setStep("totp");
       } else {
         for(const unverified of factors.totp.filter(f=>f.status!=="verified")) await supabase.auth.mfa.unenroll({factorId:unverified.id});
         const enrollment=await supabase.auth.mfa.enroll({factorType:"totp",friendlyName:"Egyptian Discovery administrator"});
@@ -60,10 +60,9 @@ export default function AdminSignIn() {
     event.preventDefault();setBusy(true);setError("");
     try{
       const supabase=createClient();
-      let challenge=challengeId;
-      if(step==="enroll"){
-        const created=await supabase.auth.mfa.challenge({factorId});if(created.error)throw created.error;challenge=created.data.id;
-      }
+      const created=await supabase.auth.mfa.challenge({factorId});
+      if(created.error)throw created.error;
+      const challenge=created.data.id;
       const result=await supabase.auth.mfa.verify({factorId,challengeId:challenge,code:code.trim()});
       if(result.error)throw new Error("That authenticator code could not be verified.");
       router.push("/admin/dashboard");

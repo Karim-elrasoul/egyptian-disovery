@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { NotificationBell } from "./notification-bell";
 import { ScrollProgressBar } from "./scroll-effects";
 
 export type Locale = "en" | "ar";
@@ -38,7 +40,7 @@ const shellCopy = {
     privacy: "Privacy Policy",
     terms: "Terms & Conditions",
     returns: "Store Returns",
-    whatsapp: "Chat on WhatsApp",
+    whatsapp: "Contact us on Messenger",
     copyright: "© Egyptian Discovery. Crafted for curious travellers.",
   },
   ar: {
@@ -64,7 +66,7 @@ const shellCopy = {
     privacy: "سياسة الخصوصية",
     terms: "الشروط والأحكام",
     returns: "سياسة الاسترجاع",
-    whatsapp: "تواصل عبر واتساب",
+    whatsapp: "تواصل معنا عبر ماسنجر",
     copyright: "© Egyptian Discovery · رحلات تتجاوز المألوف.",
   },
 } as const;
@@ -81,7 +83,9 @@ export function SiteHeader({
   showCart = false,
 }: SiteHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [accountName, setAccountName] = useState<string | null>(null);
   const pathname = usePathname();
+  const router = useRouter();
   const rtl = language === "ar";
   const t = shellCopy[language];
   const nextLang: Locale = rtl ? "en" : "ar";
@@ -90,6 +94,70 @@ export function SiteHeader({
     document.documentElement.lang = language;
     document.documentElement.dir = rtl ? "rtl" : "ltr";
   }, [language, rtl]);
+
+  useEffect(() => {
+    let active = true;
+    const supabase = createClient();
+    const loadAccountName = async () => {
+      const { data } = await supabase.auth.getUser();
+      if (!active) return;
+      if (!data.user) {
+        setAccountName(null);
+        return;
+      }
+      const fallback = typeof data.user.user_metadata?.full_name === "string"
+        ? data.user.user_metadata.full_name
+        : null;
+      setAccountName(fallback);
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (active) setAccountName(profile?.full_name?.trim() || fallback || t.account);
+    };
+    void loadAccountName();
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session) {
+        setAccountName(null);
+        return;
+      }
+      const fallback = typeof session.user.user_metadata?.full_name === "string"
+        ? session.user.user_metadata.full_name
+        : null;
+      setAccountName(fallback);
+      window.setTimeout(() => { if (active) void loadAccountName(); }, 0);
+    });
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, [t.account]);
+
+  useEffect(() => {
+    if (!pathname || pathname.startsWith("/account")) return;
+    const current = `${pathname}${window.location.search}${window.location.hash}`;
+    window.sessionStorage.setItem("ed-return-after-auth", current);
+  }, [pathname]);
+
+  async function openAccount(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (accountName) return;
+    event.preventDefault();
+    const { data: { user } } = await createClient().auth.getUser();
+    if (user) {
+      router.push("/account");
+      return;
+    }
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (current.startsWith("/account")) {
+      router.push("/account/login");
+      return;
+    }
+    window.sessionStorage.setItem("ed-return-after-auth", current);
+    router.push(`/account/login?next=${encodeURIComponent(current)}`);
+  }
+
+  const accountHref = accountName ? "/account" : "/account/login";
 
   const langHref = `${pathname || "/"}?lang=${nextLang}`;
 
@@ -137,6 +205,7 @@ export function SiteHeader({
         </nav>
 
         <div className="site-shell-actions">
+          <NotificationBell language={language} />
           {onToggleLanguage ? (
             <button
               type="button"
@@ -160,8 +229,8 @@ export function SiteHeader({
             </Link>
           )}
 
-          <Link className="site-shell-link" href="/account/login">
-            {t.account}
+          <Link className="site-shell-link" href={accountHref} onClick={openAccount}>
+            {accountName || t.account}
           </Link>
 
           <Link
@@ -218,8 +287,8 @@ export function SiteHeader({
             <span aria-hidden="true">{rtl ? "↖" : "↗"}</span>
           </Link>
         )}
-        <Link href="/account/login" onClick={() => setMenuOpen(false)}>
-          <span>{t.account}</span>
+        <Link href={accountHref} onClick={(event) => { setMenuOpen(false); openAccount(event); }}>
+          <span>{accountName || t.account}</span>
           <span aria-hidden="true">{rtl ? "↖" : "↗"}</span>
         </Link>
         <Link
@@ -238,6 +307,32 @@ export function SiteHeader({
 export function SiteFooter({ language }: { language: Locale }) {
   const rtl = language === "ar";
   const t = shellCopy[language];
+  const router = useRouter();
+  const [accountName, setAccountName] = useState<string | null>(null);
+  useEffect(() => {
+    const client = createClient();
+    let active = true;
+    const update = async (userId: string | null, fallback: string | null) => {
+      if (!userId) { if (active) setAccountName(null); return; }
+      if (active) setAccountName(fallback);
+      const { data } = await client.from("profiles").select("full_name").eq("id", userId).maybeSingle();
+      if (active) setAccountName(data?.full_name?.trim() || fallback || t.account);
+    };
+    void client.auth.getUser().then(({ data }) => update(data.user?.id ?? null, typeof data.user?.user_metadata?.full_name === "string" ? data.user.user_metadata.full_name : null));
+    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
+      window.setTimeout(() => { if (active) void update(session?.user.id ?? null, typeof session?.user.user_metadata?.full_name === "string" ? session.user.user_metadata.full_name : null); }, 0);
+    });
+    return () => { active = false; listener.subscription.unsubscribe(); };
+  }, [t.account]);
+  async function openAccount(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (accountName) return;
+    event.preventDefault();
+    const { data: { user } } = await createClient().auth.getUser();
+    if (user) { router.push("/account"); return; }
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    window.sessionStorage.setItem("ed-return-after-auth", current);
+    router.push(`/account/login?next=${encodeURIComponent(current)}`);
+  }
 
   return (
     <footer className="site-shell-footer" dir={rtl ? "rtl" : "ltr"}>
@@ -295,7 +390,7 @@ export function SiteFooter({ language }: { language: Locale }) {
         <div className="site-shell-footer-col">
           <h4>{t.footerContact}</h4>
           <a
-            href="https://wa.me/201063022060"
+            href="https://m.me/egyptiandiscovery"
             target="_blank"
             rel="noreferrer"
           >
@@ -304,7 +399,9 @@ export function SiteFooter({ language }: { language: Locale }) {
           <a href="tel:+201063022060" dir="ltr">
             +20 106 302 2060
           </a>
-          <Link href="/account/login">{t.account}</Link>
+          <Link href={accountName ? "/account" : "/account/login"} onClick={openAccount}>
+            {accountName || t.account}
+          </Link>
         </div>
       </div>
 

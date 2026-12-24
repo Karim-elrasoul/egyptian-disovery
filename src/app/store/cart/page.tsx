@@ -24,10 +24,14 @@ export default async function StoreCartPage({
   let pickupEnabled = false;
   let deliveryEnabled = false;
   let deliveryFee = "0";
+  let methods: { method: string; account_name_en: string; account_name_ar: string; destination_identifier: string; instructions_en: string; instructions_ar: string }[] = [];
+  let zones: {id:string;name_en:string;name_ar:string;fee_piasters:string|number}[]=[];
+  let pickupTrips: {id:string;name_en:string;name_ar:string}[]=[];
+  let walletBalance="0";
 
   try {
     const s = await createClient();
-    const [{ data: p }, { data: settings }] = await Promise.all([
+    const [{ data: p }, { data: settings }, { data: paymentMethods }, {data:deliveryZones}] = await Promise.all([
       s
         .from("legal_policies")
         .select("slug,title_en,title_ar,body_en,body_ar,version")
@@ -38,11 +42,21 @@ export default async function StoreCartPage({
         .select("pickup_enabled,delivery_enabled,delivery_fee_piasters")
         .eq("id", true)
         .maybeSingle(),
+      s.from("payment_method_settings")
+        .select("method,account_name_en,account_name_ar,destination_identifier,instructions_en,instructions_ar")
+        .eq("scope", "store").eq("is_enabled", true),
+      s.from("store_delivery_zones").select("id,name_en,name_ar,fee_piasters").eq("is_active",true).order("name_en"),
     ]);
     policies = p ?? [];
     pickupEnabled = settings?.pickup_enabled ?? false;
     deliveryEnabled = settings?.delivery_enabled ?? false;
     deliveryFee = String(settings?.delivery_fee_piasters ?? 0);
+    methods = paymentMethods ?? [];
+    const {data:wallet}=await s.rpc("customer_wallet_balance");walletBalance=String(wallet??0);
+    zones = deliveryZones ?? [];
+    const {data:confirmed}=await s.from("bookings").select("trip_id").eq("status","confirmed");
+    const ids=[...new Set((confirmed??[]).map(b=>b.trip_id))];
+    if(ids.length){const {data:incoming}=await s.from("trips").select("id,name_en,name_ar,departure_at").in("id",ids).gt("departure_at",new Date().toISOString()).order("departure_at");pickupTrips=(incoming??[]).map(t=>({id:t.id,name_en:t.name_en,name_ar:t.name_ar}));}
   } catch {}
 
   return (
@@ -66,6 +80,10 @@ export default async function StoreCartPage({
           pickupEnabled={pickupEnabled}
           deliveryEnabled={deliveryEnabled}
           deliveryFee={deliveryFee}
+          methods={methods}
+          zones={zones}
+          pickupTrips={pickupTrips}
+          walletBalance={walletBalance}
         />
       </div>
       <SiteFooter language={locale} />

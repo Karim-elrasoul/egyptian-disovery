@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
@@ -25,13 +24,19 @@ export default function CustomerLogin() {
     document.documentElement.dir = rtl ? "rtl" : "ltr";
   }, [language, rtl]);
 
-  function goToAccount() {
-    const next = new URLSearchParams(window.location.search).get("next");
-    router.push(
-      next && next.startsWith("/") && !next.startsWith("//")
-        ? next
-        : "/account"
-    );
+  function getReturnPath() {
+    const requested = new URLSearchParams(window.location.search).get("next");
+    const remembered = window.sessionStorage.getItem("ed-return-after-auth");
+    const destination = requested || remembered || "/";
+    return destination.startsWith("/") && !destination.startsWith("//")
+      ? destination
+      : "/";
+  }
+
+  function goToPreviousPage() {
+    const destination = getReturnPath();
+    window.sessionStorage.removeItem("ed-return-after-auth");
+    router.push(destination);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -47,11 +52,11 @@ export default function CustomerLogin() {
           password,
           options: {
             data: { full_name: name.trim() },
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=/account`,
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(getReturnPath())}`,
           },
         });
         if (authError) throw authError;
-        if (data.session) goToAccount();
+        if (data.session) goToPreviousPage();
         else
           setMessage(
             rtl
@@ -77,7 +82,7 @@ export default function CustomerLogin() {
             return;
           }
         }
-        goToAccount();
+        goToPreviousPage();
       }
     } catch (e) {
       setError(
@@ -128,18 +133,6 @@ export default function CustomerLogin() {
 
   return (
     <main className="auth-page" dir={rtl ? "rtl" : "ltr"} lang={language}>
-      <div className="auth-page-top">
-        <Link className="auth-back" href={rtl ? "/?lang=ar" : "/"}>
-          {rtl ? "العودة إلى Egyptian Discovery →" : "← Egyptian Discovery"}
-        </Link>
-        <button
-          type="button"
-          className="language-switch"
-          onClick={() => setLanguage(rtl ? "en" : "ar")}
-        >
-          {rtl ? "English" : "العربية"}
-        </button>
-      </div>
       <section className="auth-card">
         <div className="section-mark">
           {rtl ? "حساب العميل" : "CUSTOMER ACCOUNT"}

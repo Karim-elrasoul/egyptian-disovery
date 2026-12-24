@@ -67,8 +67,8 @@ export default async function DestinationsPage({
           <div className="trip-feed-state">
             <p>
               {ar
-                ? "نجهّز حالياً أدلة الوجهات القادمة. تصفّح الرحلات أو تواصل معنا عبر واتساب."
-                : "Our destination guides are being prepared for the new season. Browse upcoming journeys or message us on WhatsApp."}
+                ? "نجهّز حالياً أدلة الوجهات القادمة. تصفّح الرحلات أو تواصل معنا عبر ماسنجر."
+                : "Our destination guides are being prepared for the new season. Browse upcoming journeys or message us on Messenger."}
             </p>
             <div className="trip-feed-empty-actions">
               <Link
@@ -81,11 +81,11 @@ export default async function DestinationsPage({
               </Link>
               <a
                 className="secondary-button"
-                href="https://wa.me/201063022060"
+                href="https://m.me/egyptiandiscovery"
                 target="_blank"
                 rel="noreferrer"
               >
-                {ar ? "تواصل عبر واتساب" : "Message on WhatsApp"}
+                {ar ? "تواصل عبر ماسنجر" : "Message on Messenger"}
               </a>
             </div>
           </div>

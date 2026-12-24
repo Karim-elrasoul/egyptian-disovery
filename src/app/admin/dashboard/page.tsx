@@ -26,20 +26,22 @@ export default async function AdminDashboard() {
     supabase.from("store_order_cancellations").select("id",{count:"exact",head:true}).eq("status","requested"),
   ]);
   const metrics=[
-    {name:"Published trips",value:trips.error?"—":trips.count??0,note:"Live catalogue"},
-    {name:"Requests to review",value:requests.error?"—":requests.count??0,note:"Awaiting decision"},
-    {name:"Payments to verify",value:payments.error?"—":payments.count??0,note:"Manual review required"},
-    {name:"Confirmed bookings",value:confirmed.error?"—":confirmed.count??0,note:"Paid and confirmed"},
-    {name:"Store orders",value:storeOrders.error?"—":storeOrders.count??0,note:"Awaiting order review"},
-    {name:"Store payments",value:storePayments.error?"—":storePayments.count??0,note:"Manual payment review"},
-    {name:"Trip cancellations",value:tripCancellations.error?"—":tripCancellations.count??0,note:"Review and decide"},
-    {name:"Store cancellations",value:storeCancellations.error?"—":storeCancellations.count??0,note:"Review and decide"},
+    {name:"Published trips",value:trips.error?"—":trips.count??0,note:"Live catalogue",href:"/admin/trips"},
+    {name:"Requests to review",value:requests.error?"—":requests.count??0,note:"Awaiting decision",href:"/admin/bookings"},
+    {name:"Payments to verify",value:payments.error?"—":payments.count??0,note:"Manual review required",href:"/admin/bookings"},
+    {name:"Confirmed bookings",value:confirmed.error?"—":confirmed.count??0,note:"Paid and confirmed",href:"/admin/bookings/confirmed"},
+    {name:"Store orders",value:storeOrders.error?"—":storeOrders.count??0,note:"Awaiting order review",href:"/admin/store/orders"},
+    {name:"Store payments",value:storePayments.error?"—":storePayments.count??0,note:"Manual payment review",href:"/admin/store/orders"},
+    {name:"Trip cancellations",value:tripCancellations.error?"—":tripCancellations.count??0,note:"Review and decide",href:"/admin/bookings"},
+    {name:"Store cancellations",value:storeCancellations.error?"—":storeCancellations.count??0,note:"Review and decide",href:"/admin/store/orders"},
   ];
   const workspaceGroups=[
     {title:"Journeys & bookings",description:"Keep the trip catalogue and guest requests up to date.",links:[
       {label:"Manage destinations",href:"/admin/destinations"},
       {label:"Manage trips",href:"/admin/trips"},
       {label:"Bookings and payments",href:"/admin/bookings"},
+      {label:"Confirmed reservations · Live",href:"/admin/bookings/confirmed"},
+      {label:"Manage customers",href:"/admin/customers"},
       {label:"Trip waitlist",href:"/admin/waitlist"},
     ]},
     {title:"Store",description:"Manage products, orders, returns and customer reviews.",links:[
@@ -77,9 +79,11 @@ export default async function AdminDashboard() {
           <Link className="current" href="/admin/dashboard"><span>01</span>Overview</Link>
           <Link href="/admin/trips"><span>02</span>Journeys</Link>
           <Link href="/admin/bookings"><span>03</span>Bookings</Link>
-          <Link href="/admin/store/products"><span>04</span>Outdoor store</Link>
-          <Link href="/admin/operations"><span>05</span>Trip operations</Link>
-          <Link href="/admin/reports"><span>06</span>Reports</Link>
+          <Link href="/admin/bookings/confirmed"><span>04</span>Confirmed reservations · Live</Link>
+          <Link href="/admin/customers"><span>05</span>Customers</Link>
+          <Link href="/admin/store/products"><span>06</span>Outdoor store</Link>
+          <Link href="/admin/operations"><span>07</span>Trip operations</Link>
+          <Link href="/admin/reports"><span>08</span>Reports</Link>
         </nav>
         <div className="admin-dashboard-sidebar-bottom">
           <span className="admin-dashboard-online-dot" /> SECURE ADMIN SESSION
@@ -116,11 +120,11 @@ export default async function AdminDashboard() {
 
         <section className="admin-dashboard-metrics" aria-label="Live operational counts">
           {metrics.map((item,index)=>(
-            <article className="admin-dashboard-metric" key={item.name}>
+            <Link className="admin-dashboard-metric" href={item.href} key={item.name}>
               <div><span>{item.name}</span><small>0{index+1}</small></div>
               <strong>{item.value}</strong>
               <p>{item.note}</p>
-            </article>
+            </Link>
           ))}
         </section>
 

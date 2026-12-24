@@ -43,16 +43,20 @@ export function StoreProductsForm({
   rows,
   settings,
   photosByProduct,
+  initialHomepageProductIds,
 }: {
   rows: Row[];
   settings: Settings;
   photosByProduct: Record<string, ManagedPhoto[]>;
+  initialHomepageProductIds: string[];
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Row | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<"products" | "settings">("products");
+  const [tab, setTab] = useState<"products" | "homepage" | "settings">("products");
+  const [homepageProductIds, setHomepageProductIds] = useState(initialHomepageProductIds);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -98,10 +102,71 @@ export function StoreProductsForm({
     }
   }
 
+  async function saveHomepageProducts(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const reason = String(new FormData(event.currentTarget).get("reason") ?? "");
+    try {
+      const { error: saveError } = await createClient().rpc("admin_save_homepage_store_products", {
+        p_product_ids: homepageProductIds,
+        p_reason: reason,
+      });
+      if (saveError) throw saveError;
+      router.refresh();
+    } catch {
+      setError("Homepage product choices could not be saved. Check the homepage products migration and admin session.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeProduct(row: Row) {
+    if (!window.confirm(`Remove “${row.name_en}” from the public store? Existing order history will be kept.`)) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const client = createClient();
+      const { error: archiveError } = await client.rpc("admin_archive_store_product", {
+        p_product_id: row.product_id,
+        p_reason: "Removed from the public store by an administrator",
+      });
+      if (archiveError) throw archiveError;
+      setHomepageProductIds((current) => current.filter((id) => id !== row.product_id));
+      setSelected((current) => current?.product_id === row.product_id ? null : current);
+      const { error: homepageError } = await client.rpc("admin_save_homepage_store_products", {
+        p_product_ids: homepageProductIds.filter((id) => id !== row.product_id),
+        p_reason: "Removed an archived product from the homepage carousel",
+      });
+      setNotice(homepageError
+        ? "Product removed from the store. Refresh homepage product choices if it was featured."
+        : "Product removed from the store. Existing order history is preserved.");
+      router.refresh();
+    } catch {
+      setError("Product could not be removed. Check the administrator session and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function moveHomepageProduct(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= homepageProductIds.length) return;
+    setHomepageProductIds((current) => {
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+
+  const publishedProducts = [...new Map(rows.filter((row) => row.product_status === "published").map((row) => [row.product_id, row])).values()];
+
   return (
     <>
       <div className="admin-quick-links">
         <button className="secondary-button" type="button" onClick={() => setTab("products")}>Products and inventory</button>
+        <button className="secondary-button" type="button" onClick={() => setTab("homepage")}>Homepage products</button>
         <button className="secondary-button" type="button" onClick={() => setTab("settings")}>Pickup and delivery</button>
       </div>
       {tab === "products" ? (
@@ -119,12 +184,15 @@ export function StoreProductsForm({
                   <div className="admin-product-actions">
                     <button className="auth-link" type="button" onClick={() => setSelected(row)}>Edit product and stock</button>
                     <button className="auth-link" type="button" onClick={() => setSelected(row)}>Manage photos ({photosByProduct[row.product_id]?.length ?? 0})</button>
+                    {row.product_status !== "archived" && <button className="auth-link admin-product-remove" type="button" disabled={busy} onClick={() => void removeProduct(row)}>Remove from store</button>}
                   </div>
                 </article>
               ))}
             </div>
             {rows.length === 0 && <p className="empty-account">No products yet. Add only real, approved agency items.</p>}
           </section>
+          {notice && <p className="announcement-success" role="status">{notice}</p>}
+          {error && <p className="auth-error" role="alert">{error}</p>}
 
           <section className="admin-panel">
             <div className="section-mark">{selected ? "EDIT PRODUCT AND INVENTORY" : "ADD A PRODUCT"}</div>
@@ -162,6 +230,36 @@ export function StoreProductsForm({
             )}
           </section>
         </>
+      ) : tab === "homepage" ? (
+        <section className="admin-panel">
+          <div className="section-mark">HOMEPAGE STORE CAROUSEL</div>
+          <h2>Choose up to four published products</h2>
+          <p>These are real products from the outdoor store. Their current photos, descriptions, availability and prices are shown on the homepage. Use the arrows to set their order.</p>
+          {publishedProducts.length === 0 ? <p className="empty-account">Publish a store product first, then it can be featured here.</p> : (
+            <form className="cms-form" onSubmit={saveHomepageProducts}>
+              <div className="trip-product-options">
+                {publishedProducts.map((product) => (
+                  <label className="trip-product-option" key={product.product_id}>
+                    <input
+                      type="checkbox"
+                      checked={homepageProductIds.includes(product.product_id)}
+                      disabled={!homepageProductIds.includes(product.product_id) && homepageProductIds.length >= 4}
+                      onChange={(event) => setHomepageProductIds((current) => event.target.checked ? [...current, product.product_id] : current.filter((id) => id !== product.product_id))}
+                    />
+                    <span><b>{product.name_en}</b><small>{product.name_ar}{product.category ? ` · ${product.category}` : ""}</small></span>
+                  </label>
+                ))}
+              </div>
+              {homepageProductIds.length > 0 && <ol className="trip-recommendation-order">{homepageProductIds.map((productId, index) => {
+                const product = publishedProducts.find((item) => item.product_id === productId);
+                return product ? <li key={productId}><span>{product.name_en}</span><div><button type="button" aria-label={`Move ${product.name_en} up`} disabled={index === 0} onClick={() => moveHomepageProduct(index, -1)}>↑</button><button type="button" aria-label={`Move ${product.name_en} down`} disabled={index === homepageProductIds.length - 1} onClick={() => moveHomepageProduct(index, 1)}>↓</button></div></li> : null;
+              })}</ol>}
+              <label>Reason for this change<input name="reason" required minLength={3} /></label>
+              <button className="primary-button" disabled={busy}>{busy ? "Saving…" : "Save homepage products"}<span>↗</span></button>
+              {error && <p className="auth-error" role="alert">{error}</p>}
+            </form>
+          )}
+        </section>
       ) : <StoreSettings initial={settings} />}
     </>
   );
@@ -201,11 +299,11 @@ function StoreSettings({ initial }: { initial: Settings }) {
   return (
     <section className="admin-panel">
       <div className="section-mark">FULFILMENT SETTINGS</div>
-      <p>Delivery stays unavailable until the agency confirms the service area and fee. No cash on delivery is offered.</p>
+      <p>Set fulfilment options here, then configure area-specific delivery fees below. Cash may be collected at trip pickup or delivery.</p>
       <form className="cms-form" onSubmit={save}>
-        <label className="check-row"><input type="checkbox" checked={pickup} onChange={(event) => setPickup(event.target.checked)} /> Agency pickup enabled</label>
+        <label className="check-row"><input type="checkbox" checked={pickup} onChange={(event) => setPickup(event.target.checked)} /> Trip pickup enabled</label>
         <label className="check-row"><input type="checkbox" checked={delivery} onChange={(event) => setDelivery(event.target.checked)} /> Delivery enabled</label>
-        <label>Flat delivery fee (EGP)<input inputMode="decimal" value={fee} onChange={(event) => setFee(event.target.value)} /></label>
+        <label>Fallback delivery fee (EGP)<input inputMode="decimal" value={fee} onChange={(event) => setFee(event.target.value)} /></label>
         <label>Reason for this configuration<input name="reason" required minLength={3} /></label>
         <button className="primary-button" disabled={busy}>{busy ? "Saving…" : "Save fulfilment settings"}<span>↗</span></button>
         {error && <p className="auth-error" role="alert">{error}</p>}

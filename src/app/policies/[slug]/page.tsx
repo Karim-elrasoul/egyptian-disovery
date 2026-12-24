@@ -38,9 +38,9 @@ const defaultPolicies: Record<
     title_en: "Store Returns & Exchanges",
     title_ar: "سياسة الاسترجاع والاستبدال",
     body_en:
-      "Unused outdoor gear in its original packaging may be returned or exchanged within 14 days of delivery or pickup.\n\nTo initiate a return or exchange, visit your Account page or reach out to our concierge team on WhatsApp with your order reference.",
+      "Unused outdoor gear in its original packaging may be returned or exchanged within 14 days of delivery or pickup.\n\nTo initiate a return or exchange, visit your Account page or reach out to our concierge team on Messenger with your order reference.",
     body_ar:
-      "يمكن استرجاع أو استبدال المعدات غير المستخدمة بحالتها الأصلية خلال ١٤ يوماً من الاستلام.\n\nلبدء طلب استرجاع أو استبدال، يرجى زيارة صفحة حسابك أو التواصل معنا عبر واتساب مع رقم الطلب.",
+      "يمكن استرجاع أو استبدال المعدات غير المستخدمة بحالتها الأصلية خلال ١٤ يوماً من الاستلام.\n\nلبدء طلب استرجاع أو استبدال، يرجى زيارة صفحة حسابك أو التواصل معنا عبر ماسنجر مع رقم الطلب.",
   },
   "trip-booking": {
     version: "1.0",

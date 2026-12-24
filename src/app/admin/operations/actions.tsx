@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { PaymentProofUpload } from "@/components/payment-proof-upload";
 
 type Choice = { id: string; name: string };
 
@@ -25,7 +26,7 @@ function useSubmit(rpc: string) {
     else router.refresh();
     setBusy(false);
   }
-  return { submit, busy, error };
+  return { submit, busy, error, setError };
 }
 
 export function SupplierForm() {
@@ -57,8 +58,13 @@ export function SupplierForm() {
 
 export function CostForm({ trips, suppliers }: { trips: Choice[]; suppliers: Choice[] }) {
   const state = useSubmit("admin_save_trip_supplier_cost");
+  const [proofPath, setProofPath] = useState<string | null>(null);
+  const [proofOwnerId] = useState(() => crypto.randomUUID());
   return (
-    <form className="auth-form" onSubmit={(event) => state.submit(event, (data) => ({
+    <form className="auth-form" onSubmit={(event) => {
+      const paidAt = new FormData(event.currentTarget).get("paid");
+      if (paidAt && !proofPath) { event.preventDefault(); state.setError("Upload a photo of the supplier payment receipt."); return; }
+      return state.submit(event, (data) => ({
       p_id: null,
       p_trip_id: String(data.get("trip")),
       p_supplier_id: String(data.get("supplier")),
@@ -66,17 +72,17 @@ export function CostForm({ trips, suppliers }: { trips: Choice[]; suppliers: Cho
       p_amount_piasters: toPiastres(String(data.get("amount"))) ?? "0",
       p_due_at: data.get("due") ? new Date(String(data.get("due"))).toISOString() : null,
       p_paid_at: data.get("paid") ? new Date(String(data.get("paid"))).toISOString() : null,
-      p_external_reference: String(data.get("reference") || ""),
+      p_external_reference: proofPath ?? "",
       p_notes: String(data.get("notes") || ""),
       p_reason: String(data.get("reason")),
-    }))}>
+    })); }}>
       <label>Trip<select name="trip" required>{trips.map((trip) => <option value={trip.id} key={trip.id}>{trip.name}</option>)}</select></label>
       <label>Supplier<select name="supplier" required>{suppliers.map((supplier) => <option value={supplier.id} key={supplier.id}>{supplier.name}</option>)}</select></label>
       <label>Cost type<select name="type">{["deposit", "balance", "transport", "guide", "food", "equipment", "permit", "other"].map((value) => <option key={value}>{value}</option>)}</select></label>
       <label>Amount in EGP<input name="amount" inputMode="decimal" placeholder="0.00" pattern="[0-9]+(\\.[0-9]{1,2})?" required /></label>
       <label>Payment due<input type="datetime-local" name="due" /></label>
       <label>Paid date (leave blank if unpaid)<input type="datetime-local" name="paid" /></label>
-      <label>Payment/invoice reference<input name="reference" maxLength={160} /></label>
+      <PaymentProofUpload ownerId={proofOwnerId} kind="supplier-cost" ar={false} onUploaded={setProofPath} />
       <label>Notes<textarea name="notes" maxLength={2000} /></label>
       <label>Reason for recording<input name="reason" required minLength={3} /></label>
       <button className="primary-button" disabled={state.busy}>{state.busy ? "Saving…" : "Record trip cost"}</button>
