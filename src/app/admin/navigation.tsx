@@ -4,26 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
-
-const links = [
-  ["Overview", "/admin/dashboard"],
-  ["Journeys", "/admin/trips"],
-  ["Destinations", "/admin/destinations"],
-  ["Bookings and payments", "/admin/bookings"],
-  ["Confirmed reservations", "/admin/bookings/confirmed"],
-  ["Customers", "/admin/customers"],
-  ["Outdoor store", "/admin/store/products"],
-  ["Store orders", "/admin/store/orders"],
-  ["Trip operations", "/admin/operations"],
-  ["Attendance", "/admin/attendance"],
-  ["Trip waitlist", "/admin/waitlist"],
-  ["Departure reminders", "/admin/reminders"],
-  ["Customer support", "/admin/support"],
-  ["Finance reports", "/admin/reports"],
-  ["Loyalty programme", "/admin/loyalty"],
-  ["Policies", "/admin/policies"],
-  ["Payment instructions", "/admin/payment-methods"],
-] as const;
+import { AdminIcon } from "./admin-icon";
+import { SignOutButton } from "./dashboard/sign-out";
 
 const adminOptions = [
   { label: "Add a trip", detail: "Create a journey and set dates, price, seats, and details", href: "/admin/trips/new", keywords: "journey expedition publish create" },
@@ -49,62 +31,69 @@ const adminOptions = [
   { label: "Edit policies", detail: "Update customer-facing policies", href: "/admin/policies", keywords: "terms cancellation returns privacy" },
 ] as const;
 
-export function AdminNavigation() {
+const navGroups = [
+  { title: "Workspace", items: [
+    ["Overview", "/admin/dashboard", "grid"], ["Journeys", "/admin/trips", "mountain"],
+    ["Destinations", "/admin/destinations", "pin"], ["Bookings", "/admin/bookings", "calendar"],
+    ["Confirmed reservations", "/admin/bookings/confirmed", "clipboard"], ["Customers", "/admin/customers", "users"],
+  ] },
+  { title: "Operations", items: [
+    ["Outdoor store", "/admin/store/products", "box"], ["Store orders", "/admin/store/orders", "clipboard"],
+    ["Trip operations", "/admin/operations", "mountain"], ["Attendance", "/admin/attendance", "calendar"],
+    ["Trip waitlist", "/admin/waitlist", "calendar"], ["Reminders", "/admin/reminders", "calendar"],
+    ["Customer support", "/admin/support", "support"],
+  ] },
+  { title: "Management", items: [
+    ["Finance reports", "/admin/reports", "chart"], ["Loyalty programme", "/admin/loyalty", "wallet"],
+    ["Policies", "/admin/policies", "clipboard"], ["Payment instructions", "/admin/payment-methods", "wallet"],
+  ] },
+];
+
+export function AdminNavigation({ displayName }: { displayName: string }) {
   const pathname = usePathname();
   const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  const results = useMemo(() => {
-    if (!normalizedQuery) return [];
-    return adminOptions
-      .filter((option) => `${option.label} ${option.detail} ${option.keywords}`.toLocaleLowerCase().includes(normalizedQuery))
-      .slice(0, 8);
-  }, [normalizedQuery]);
-
+  const results = useMemo(() => normalizedQuery ? adminOptions.filter(option =>
+    (option.label + " " + option.detail + " " + option.keywords).toLocaleLowerCase().includes(normalizedQuery)
+  ).slice(0, 8) : [], [normalizedQuery]);
   if (pathname === "/admin" || pathname === "/admin/") return null;
-
-  return (
-    <header className="admin-global-shell">
-      <div className="admin-global-top">
-        <Link href="/admin/dashboard" className="admin-global-brand">
-          <Image src="/brand-mark.png" alt="" width={46} height={38} />
-          <span><b>EGYPTIAN</b><strong>DISCOVERY</strong></span>
-        </Link>
-        <div className="admin-global-search-wrap">
-          <label className="admin-global-search">
-            <span aria-hidden="true">⌕</span>
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") setQuery("");
-                if (event.key === "Enter" && results[0]) window.location.assign(results[0].href);
-              }}
-              placeholder="Search admin options"
-              aria-label="Search admin options"
-              role="combobox"
-              aria-expanded={Boolean(normalizedQuery)}
-              aria-controls="admin-option-results"
-            />
-          </label>
-          {normalizedQuery && (
-            <div className="admin-option-results" id="admin-option-results" role="listbox" aria-label="Matching admin options">
-              {results.length ? results.map((option) => (
-                <Link href={option.href} key={option.label} role="option" onClick={() => setQuery("")}>
-                  <strong>{option.label}</strong>
-                  <span>{option.detail}</span>
-                </Link>
-              )) : <p>No matching admin options</p>}
-            </div>
-          )}
-        </div>
-      </div>
-      <nav className="admin-global-links" aria-label="Admin dashboard">
-        {links.map(([label, href]) => (
-          <Link key={href} href={href} aria-current={pathname === href || (href !== "/admin/dashboard" && pathname.startsWith(`${href}/`)) ? "page" : undefined}>
-            {label}
-          </Link>
-        ))}
+  const activeHref = navGroups.flatMap(g => g.items).filter(([, href]) => pathname === href || pathname.startsWith(href + "/"))
+    .sort((a, b) => b[1].length - a[1].length)[0]?.[1];
+  return <>
+    {open && <button className="agency-nav-overlay" aria-label="Close navigation" onClick={() => setOpen(false)} />}
+    <aside className={"agency-sidebar" + (open ? " is-open" : "")}>
+      <Link href="/admin/dashboard" className="agency-brand" onClick={() => setOpen(false)}>
+        <Image src="/brand-mark.png" alt="" width={52} height={44} />
+        <span><b>Egyptian Discovery</b><small>Agency workspace</small></span>
+      </Link>
+      <nav aria-label="Admin navigation">
+        {navGroups.map(group => <div className="agency-nav-group" key={group.title}>
+          <p>{group.title}</p>
+          {group.items.map(([label, href, icon]) => <Link href={href} key={href}
+            aria-current={activeHref === href ? "page" : undefined} onClick={() => setOpen(false)}>
+            <AdminIcon name={icon}/><span>{label}</span>
+          </Link>)}
+        </div>)}
       </nav>
+      <Link className="agency-site-link" href="/">View website <span>↗</span></Link>
+    </aside>
+    <header className="agency-topbar">
+      <button className="agency-menu-toggle" aria-label="Open navigation" aria-expanded={open} onClick={() => setOpen(!open)}><AdminIcon name="menu"/></button>
+      <div className="agency-search">
+        <label><AdminIcon name="search"/><input value={query} onChange={e => setQuery(e.target.value)}
+          onKeyDown={e => { if (e.key === "Escape") setQuery(""); if (e.key === "Enter" && results[0]) window.location.assign(results[0].href); }}
+          placeholder="Search admin options" aria-label="Search admin options"/></label>
+        {normalizedQuery && <div className="agency-search-results">
+          {results.length ? results.map(option => <Link href={option.href} key={option.label} onClick={() => setQuery("")}>
+            <b>{option.label}</b><small>{option.detail}</small>
+          </Link>) : <p>No matching options</p>}
+        </div>}
+      </div>
+      <details className="agency-profile"><summary><span className="agency-avatar">{displayName.slice(0, 1).toUpperCase()}</span>
+        <span><b>{displayName}</b><small>Administrator</small></span><i>⌄</i></summary>
+        <div><SignOutButton/></div>
+      </details>
     </header>
-  );
+  </>;
 }

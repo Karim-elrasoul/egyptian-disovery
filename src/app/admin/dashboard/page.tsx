@@ -1,161 +1,114 @@
 import Link from "next/link";
-import Image from "next/image";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { SignOutButton } from "./sign-out";
+import { AdminIcon } from "../admin-icon";
+
 export const instant = false;
 
 export default async function AdminDashboard() {
-  const supabase=await createClient();
-  const {data:userData,error:userError}=await supabase.auth.getUser();
-  if(userError||!userData.user) redirect("/admin");
-  const {data:admin}=await supabase.from("admin_identities").select("display_name").eq("user_id",userData.user.id).eq("is_active",true).maybeSingle();
-  const {data:assurance}=await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if(!admin) redirect("/admin");
-  if(assurance?.currentLevel!=="aal2") redirect("/admin");
-
-  const now=new Date().toISOString();
-  const [trips,requests,payments,confirmed,storeOrders,storePayments,tripCancellations,storeCancellations,interests]=await Promise.all([
-    supabase.from("trips").select("id",{count:"exact",head:true}).eq("status","published"),
-    supabase.from("bookings").select("id",{count:"exact",head:true}).in("status",["requested","under_review"]),
-    supabase.from("payment_submissions").select("id",{count:"exact",head:true}).eq("status","submitted"),
-    supabase.from("bookings").select("id",{count:"exact",head:true}).eq("status","confirmed"),
-    supabase.from("store_orders").select("id",{count:"exact",head:true}).eq("status","requested"),
-    supabase.from("store_payments").select("id",{count:"exact",head:true}).eq("status","submitted"),
-    supabase.from("booking_cancellations").select("id",{count:"exact",head:true}).eq("status","requested"),
-    supabase.from("store_order_cancellations").select("id",{count:"exact",head:true}).eq("status","requested"),
-    supabase.from("destination_interests").select("customer_id",{count:"exact",head:true}),
+  const s = await createClient();
+  const { data: { user } } = await s.auth.getUser();
+  if (!user) redirect("/admin");
+  const [{ data: admin }, { data: assurance }] = await Promise.all([
+    s.from("admin_identities").select("display_name").eq("user_id", user.id).eq("is_active", true).maybeSingle(),
+    s.auth.mfa.getAuthenticatorAssuranceLevel(),
   ]);
-  const metrics=[
-    {name:"Destination interest",value:interests.error?"—":interests.count??0,note:"Customer interests",href:"/admin/destinations#interest"},
-    {name:"Published trips",value:trips.error?"—":trips.count??0,note:"Live catalogue",href:"/admin/trips"},
-    {name:"Requests to review",value:requests.error?"—":requests.count??0,note:"Awaiting decision",href:"/admin/bookings"},
-    {name:"Payments to verify",value:payments.error?"—":payments.count??0,note:"Manual review required",href:"/admin/bookings"},
-    {name:"Confirmed bookings",value:confirmed.error?"—":confirmed.count??0,note:"Paid and confirmed",href:"/admin/bookings/confirmed"},
-    {name:"Store orders",value:storeOrders.error?"—":storeOrders.count??0,note:"Awaiting order review",href:"/admin/store/orders"},
-    {name:"Store payments",value:storePayments.error?"—":storePayments.count??0,note:"Manual payment review",href:"/admin/store/orders"},
-    {name:"Trip cancellations",value:tripCancellations.error?"—":tripCancellations.count??0,note:"Review and decide",href:"/admin/bookings"},
-    {name:"Store cancellations",value:storeCancellations.error?"—":storeCancellations.count??0,note:"Review and decide",href:"/admin/store/orders"},
-  ];
-  const workspaceGroups=[
-    {title:"Journeys & bookings",description:"Keep the trip catalogue and guest requests up to date.",links:[
-      {label:"Manage destinations",href:"/admin/destinations"},
-      {label:"Manage trips",href:"/admin/trips"},
-      {label:"Bookings and payments",href:"/admin/bookings"},
-      {label:"Confirmed reservations · Live",href:"/admin/bookings/confirmed"},
-      {label:"Manage customers",href:"/admin/customers"},
-      {label:"Trip waitlist",href:"/admin/waitlist"},
-    ]},
-    {title:"Store",description:"Manage products, orders, returns and customer reviews.",links:[
-      {label:"Products and inventory",href:"/admin/store/products"},
-      {label:"Store orders",href:"/admin/store/orders"},
-      {label:"Returns and issues",href:"/admin/store/returns"},
-      {label:"Review moderation",href:"/admin/store/reviews"},
-    ]},
-    {title:"Trip operations",description:"Prepare departures and support guests in the field.",links:[
-      {label:"Departure reminders",href:"/admin/reminders"},
-      {label:"Attendance",href:"/admin/attendance"},
-      {label:"Suppliers and preparation",href:"/admin/operations"},
-      {label:"Customer support",href:"/admin/support"},
-    ]},
-    {title:"Finance & settings",description:"Review performance and maintain agency settings.",links:[
-      {label:"Finance reports",href:"/admin/reports"},
-      {label:"Loyalty programme",href:"/admin/loyalty"},
-      {label:"Policies",href:"/admin/policies"},
-      {label:"Payment instructions",href:"/admin/payment-methods"},
-    ]},
-  ];
+  if (!admin || assurance?.currentLevel !== "aal2") redirect("/admin");
 
-  const hasDataError=[trips,requests,payments,confirmed,storeOrders,storePayments,tripCancellations,storeCancellations,interests].some(x=>x.error);
-  const updatedAt=new Intl.DateTimeFormat("en-EG",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Cairo"}).format(new Date(now));
+  const now = new Date();
+  const countBookings = (statuses: string[]) => s.from("bookings").select("id", { count: "exact", head: true }).in("status", statuses);
+  const months = Array.from({ length: 6 }, (_, i) => {
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + i, 1));
+    const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 4 + i, 1));
+    return { start: start.toISOString(), end: end.toISOString(), label: new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" }).format(start) };
+  });
+  const [trips, requests, payments, confirmed, awaiting, cancelled, rejected, completed, cancellationRequested, recent, monthly] = await Promise.all([
+    s.from("trips").select("id", { count: "exact", head: true }).eq("status", "published"),
+    countBookings(["requested", "under_review"]),
+    s.from("payment_submissions").select("id", { count: "exact", head: true }).eq("status", "submitted"),
+    countBookings(["confirmed"]), countBookings(["approved_awaiting_payment"]),
+    countBookings(["cancelled"]), countBookings(["rejected"]),
+    countBookings(["completed"]), countBookings(["cancellation_requested"]),
+    s.from("bookings").select("id,reference,customer_id,status,created_at,trip_snapshot").order("created_at", { ascending: false }).limit(8),
+    Promise.all(months.map(async m => {
+      const [all, cancelled] = await Promise.all([
+        s.from("bookings").select("id", { count: "exact", head: true }).gte("created_at", m.start).lt("created_at", m.end),
+        s.from("bookings").select("id", { count: "exact", head: true }).eq("status", "cancelled").gte("created_at", m.start).lt("created_at", m.end),
+      ]);
+      return { ...m, total: all.count ?? 0, cancelled: cancelled.count ?? 0, error: Boolean(all.error || cancelled.error) };
+    })),
+  ]);
+  const ids = [...new Set((recent.data ?? []).map(b => b.customer_id))];
+  const profiles = ids.length ? await s.from("profiles").select("id,full_name").in("id", ids) : { data: [], error: null };
+  const names = new Map((profiles.data ?? []).map(p => [p.id, p.full_name]));
+  const metrics = [
+    { label: "Requests to review", result: requests, href: "/admin/bookings", icon: "calendar", tone: "amber" },
+    { label: "Payments to verify", result: payments, href: "/admin/bookings", icon: "wallet", tone: "violet" },
+    { label: "Confirmed bookings", result: confirmed, href: "/admin/bookings/confirmed", icon: "clipboard", tone: "green" },
+    { label: "Published trips", result: trips, href: "/admin/trips", icon: "mountain", tone: "blue" },
+  ];
+  const statuses = [
+    { label: "Confirmed", result: confirmed, color: "#6847f5" },
+    { label: "In review", result: requests, color: "#f18a3c" },
+    { label: "Awaiting payment", result: awaiting, color: "#43a993" },
+    { label: "Cancelled", result: cancelled, color: "#a9b4c6" },
+    { label: "Rejected", result: rejected, color: "#d67883" },
+    { label: "Completed", result: completed, color: "#668ed4" },
+    { label: "Cancellation requested", result: cancellationRequested, color: "#d6aa60" },
+  ];
+  const total = statuses.reduce((sum, x) => sum + (x.result.count ?? 0), 0);
+  let offset = 0;
+  const segments = statuses.map(x => {
+    const start = offset;
+    offset += total ? (x.result.count ?? 0) / total * 100 : 0;
+    return x.color + " " + start + "% " + offset + "%";
+  }).join(",");
+  const max = Math.max(1, ...monthly.map(m => m.total));
+  const failed = [trips, requests, payments, confirmed, awaiting, cancelled, rejected, completed, cancellationRequested, recent, profiles].some(r => r.error) || monthly.some(m => m.error);
+  const date = new Intl.DateTimeFormat("en-EG", { dateStyle: "medium", timeZone: "Africa/Cairo" });
+  const statusLabel = (status: string) => ({ requested: "Requested", under_review: "In review", approved_awaiting_payment: "Awaiting payment", confirmed: "Confirmed", cancelled: "Cancelled", rejected: "Rejected" }[status] ?? status.replaceAll("_", " "));
 
-  return (
-    <main className="admin-dashboard" dir="ltr">
-      <aside className="admin-dashboard-sidebar">
-        <Link className="admin-dashboard-brand" href="/" aria-label="Egyptian Discovery home">
-          <Image src="/brand-mark.png" alt="" width={56} height={44} priority />
-          <span><b>EGYPTIAN</b><strong>DISCOVERY</strong></span>
-        </Link>
-        <div className="admin-dashboard-nav-label">WORKSPACE</div>
-        <nav className="admin-dashboard-nav" aria-label="Administrator workspace">
-          <Link className="current" href="/admin/dashboard"><span>01</span>Overview</Link>
-          <Link href="/admin/trips"><span>02</span>Journeys</Link>
-          <Link href="/admin/bookings"><span>03</span>Bookings</Link>
-          <Link href="/admin/bookings/confirmed"><span>04</span>Confirmed reservations · Live</Link>
-          <Link href="/admin/customers"><span>05</span>Customers</Link>
-          <Link href="/admin/store/products"><span>06</span>Outdoor store</Link>
-          <Link href="/admin/operations"><span>07</span>Trip operations</Link>
-          <Link href="/admin/reports"><span>08</span>Reports</Link>
-        </nav>
-        <div className="admin-dashboard-sidebar-bottom">
-          <span className="admin-dashboard-online-dot" /> SECURE ADMIN SESSION
+  return <main className="agency-overview" dir="ltr">
+    <header className="agency-overview-heading">
+      <div><div className="agency-breadcrumb">Workspace <span>/</span> Overview</div><h1>Dashboard overview</h1><p>Monitor your trips and bookings in one place.</p></div>
+      <Link className="agency-create" href="/admin/trips/new">+ Create trip</Link>
+    </header>
+    {failed && <p role="alert" className="agency-data-warning">Some dashboard data could not be loaded. Refresh to try again.</p>}
+    <section className="agency-stat-grid" aria-label="Operational summary">
+      {metrics.map(m => <Link className="agency-stat" href={m.href} key={m.label}>
+        <div><span className={"agency-stat-icon " + m.tone}><AdminIcon name={m.icon}/></span><span className="agency-stat-arrow">↗</span></div>
+        <p>{m.label}</p><strong>{m.result.error ? "—" : m.result.count ?? 0}</strong>
+      </Link>)}
+    </section>
+    <div className="agency-charts">
+      <section className="agency-panel">
+        <div className="agency-panel-head"><div><h2>Booking activity</h2><p>Requests created over the last 6 months · UTC</p></div><span className="agency-period">6 months</span></div>
+        <div className="agency-chart-key"><span><i style={{ background: "#6847f5" }}/> All requests</span><span><i style={{ background: "#f18a3c" }}/> Cancelled</span></div>
+        <div className="agency-bar-chart" role="img" aria-label={monthly.map(m => m.label + ": " + m.total + " requests, " + m.cancelled + " cancelled").join("; ")}>
+          {monthly.map(m => <div className="agency-bar-column" key={m.start} title={m.label + ": " + m.total + " requests, " + m.cancelled + " cancelled"}>
+            <div className="agency-bar-pair"><i style={{ height: (m.total / max * 100) + "%" }}/><i style={{ height: (m.cancelled / max * 100) + "%" }}/></div><span>{m.label}</span>
+          </div>)}
         </div>
-      </aside>
-
-      <section className="admin-dashboard-main">
-        <header className="admin-dashboard-header">
-          <div>
-            <div className="section-mark">OPERATIONS OVERVIEW</div>
-            <h1>Good day, {admin.display_name}.</h1>
-            <p>Your trips, bookings and store activity at a glance.</p>
-          </div>
-          <div className="admin-dashboard-header-actions">
-            <span className="admin-dashboard-updated">Updated {updatedAt}</span>
-            <SignOutButton />
-          </div>
-        </header>
-
-        <section className="admin-dashboard-welcome">
-          <div className="admin-dashboard-welcome-copy">
-            <span>EGYPTIAN DISCOVERY · AGENCY WORKSPACE</span>
-            <h2>Everything moving across your journeys.</h2>
-            <p>Review new requests, keep departures prepared and stay on top of store activity.</p>
-          </div>
-          <div className="admin-dashboard-welcome-mark" aria-hidden="true">ED<span>✳</span></div>
-        </section>
-
-        {hasDataError && (
-          <p className="auth-error admin-dashboard-alert" role="alert">
-            Some counts could not be loaded. Check database access before relying on these totals.
-          </p>
-        )}
-
-        <section className="admin-dashboard-metrics" aria-label="Live operational counts">
-          {metrics.map((item,index)=>(
-            <Link className="admin-dashboard-metric" href={item.href} key={item.name}>
-              <div><span>{item.name}</span><small>0{index+1}</small></div>
-              <strong>{item.value}</strong>
-              <p>{item.note}</p>
-            </Link>
-          ))}
-        </section>
-
-        <section className="admin-dashboard-workspace">
-          <div className="admin-dashboard-section-heading">
-            <div className="section-mark">QUICK ACCESS</div>
-            <h2>Your workspace</h2>
-          </div>
-          <div className="admin-dashboard-groups">
-            {workspaceGroups.map(group=>(
-              <article className="admin-dashboard-group" key={group.title}>
-                <div className="admin-dashboard-group-heading">
-                  <div><h3>{group.title}</h3><p>{group.description}</p></div>
-                  <span aria-hidden="true">↗</span>
-                </div>
-                <nav aria-label={group.title}>
-                  {group.links.map(item=><Link href={item.href} key={item.href}>{item.label}<span aria-hidden="true">↗</span></Link>)}
-                </nav>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="admin-dashboard-security" aria-label="Session status">
-          <div><span className="admin-dashboard-security-icon">✓</span><div><b>Secure administrator session</b><p>Authenticator verification is active for this session.</p></div></div>
-          <span className="admin-dashboard-project-state"><i /> SUPABASE CONNECTED</span>
-        </section>
-        <footer className="admin-dashboard-footer">Egyptian Discovery · All times shown in Cairo · EGP</footer>
       </section>
-    </main>
-  );
+      <section className="agency-panel">
+        <div className="agency-panel-head"><div><h2>Booking status</h2><p>Current booking distribution</p></div></div>
+        <div className="agency-donut" style={{ background: total ? "conic-gradient(" + segments + ")" : "#e3e7ef" }}>
+          <div><strong>{total}</strong><span>Bookings</span></div>
+        </div>
+        <div className="agency-donut-key">{statuses.map(x => <div key={x.label}><span><i style={{ background: x.color }}/>{x.label}</span><b>{x.result.error ? "—" : x.result.count ?? 0}</b></div>)}</div>
+      </section>
+    </div>
+    <section className="agency-panel agency-recent">
+      <div className="agency-panel-head"><div><h2>Recent bookings</h2><p>Latest customer requests and reservations</p></div><Link href="/admin/bookings" className="agency-text-link">View bookings ↗</Link></div>
+      <div className="agency-table-wrap"><table><thead><tr><th>Customer</th><th>Trip</th><th>Reference</th><th>Received</th><th>Status</th></tr></thead>
+        <tbody>{(recent.data ?? []).map(b => {
+          const snapshot = b.trip_snapshot as { name_en?: string; name_ar?: string } | null;
+          return <tr key={b.id}><td>{names.get(b.customer_id) ?? "Customer"}</td><td>{snapshot?.name_en ?? snapshot?.name_ar ?? "Trip"}</td><td><Link href="/admin/bookings">{b.reference}</Link></td><td>{date.format(new Date(b.created_at))}</td><td><span className={"agency-status status-" + b.status}>{statusLabel(b.status)}</span></td></tr>;
+        })}</tbody></table></div>
+      {!recent.error && !recent.data?.length && <p className="agency-empty">No bookings yet. New requests will appear here.</p>}
+    </section>
+    <section className="agency-quick-links" aria-label="Quick access">
+      {[["Destination interest", "/admin/destinations#interest"], ["Customers", "/admin/customers"], ["Store orders", "/admin/store/orders"], ["Support", "/admin/support"]].map(([label, href]) => <Link href={href} key={href}>{label} <span>↗</span></Link>)}
+    </section>
+  </main>;
 }
