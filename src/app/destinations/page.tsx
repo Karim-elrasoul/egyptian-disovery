@@ -25,6 +25,7 @@ export default async function DestinationsPage({
     story_ar: string | null;
   }[] = [];
   let error = false;
+  let scheduled: Set<string> | null = null;
 
   try {
     const s = await createClient();
@@ -37,6 +38,8 @@ export default async function DestinationsPage({
       .order("name_en");
     if (q.error) error = true;
     else places = q.data ?? [];
+    const upcoming = await s.from("trips").select("destination_id").eq("status", "published").gte("departure_at", new Date().toISOString());
+    if (!upcoming.error) scheduled = new Set((upcoming.data ?? []).flatMap(t => t.destination_id ? [t.destination_id] : []));
   } catch {
     error = true;
   }
@@ -110,6 +113,7 @@ export default async function DestinationsPage({
                     {(ar ? p.story_ar ?? p.story_en : p.story_en ?? p.story_ar) ??
                       ""}
                   </p>
+                  {scheduled && !scheduled.has(p.id) && <p className="destination-interest-label">{ar ? "لا توجد رحلة قادمة · سجّل اهتمامك" : "No upcoming trip · Register interest"}</p>}
                   <span className="text-link">
                     {ar ? "اكتشف المكان" : "Discover this place"} {arrow}
                   </span>

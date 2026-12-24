@@ -15,7 +15,7 @@ export default async function AdminDashboard() {
   if(assurance?.currentLevel!=="aal2") redirect("/admin");
 
   const now=new Date().toISOString();
-  const [trips,requests,payments,confirmed,storeOrders,storePayments,tripCancellations,storeCancellations]=await Promise.all([
+  const [trips,requests,payments,confirmed,storeOrders,storePayments,tripCancellations,storeCancellations,interests]=await Promise.all([
     supabase.from("trips").select("id",{count:"exact",head:true}).eq("status","published"),
     supabase.from("bookings").select("id",{count:"exact",head:true}).in("status",["requested","under_review"]),
     supabase.from("payment_submissions").select("id",{count:"exact",head:true}).eq("status","submitted"),
@@ -24,8 +24,10 @@ export default async function AdminDashboard() {
     supabase.from("store_payments").select("id",{count:"exact",head:true}).eq("status","submitted"),
     supabase.from("booking_cancellations").select("id",{count:"exact",head:true}).eq("status","requested"),
     supabase.from("store_order_cancellations").select("id",{count:"exact",head:true}).eq("status","requested"),
+    supabase.from("destination_interests").select("customer_id",{count:"exact",head:true}),
   ]);
   const metrics=[
+    {name:"Destination interest",value:interests.error?"—":interests.count??0,note:"Customer interests",href:"/admin/destination-interest"},
     {name:"Published trips",value:trips.error?"—":trips.count??0,note:"Live catalogue",href:"/admin/trips"},
     {name:"Requests to review",value:requests.error?"—":requests.count??0,note:"Awaiting decision",href:"/admin/bookings"},
     {name:"Payments to verify",value:payments.error?"—":payments.count??0,note:"Manual review required",href:"/admin/bookings"},
@@ -38,6 +40,7 @@ export default async function AdminDashboard() {
   const workspaceGroups=[
     {title:"Journeys & bookings",description:"Keep the trip catalogue and guest requests up to date.",links:[
       {label:"Manage destinations",href:"/admin/destinations"},
+      {label:"Destination interest",href:"/admin/destination-interest"},
       {label:"Manage trips",href:"/admin/trips"},
       {label:"Bookings and payments",href:"/admin/bookings"},
       {label:"Confirmed reservations · Live",href:"/admin/bookings/confirmed"},
@@ -64,7 +67,7 @@ export default async function AdminDashboard() {
     ]},
   ];
 
-  const hasDataError=[trips,requests,payments,confirmed,storeOrders,storePayments,tripCancellations,storeCancellations].some(x=>x.error);
+  const hasDataError=[trips,requests,payments,confirmed,storeOrders,storePayments,tripCancellations,storeCancellations,interests].some(x=>x.error);
   const updatedAt=new Intl.DateTimeFormat("en-EG",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Cairo"}).format(new Date(now));
 
   return (

@@ -49,6 +49,17 @@
 .notice-related { margin: 20px 0; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--sand); }
 .notice-related h2 { margin: 5px 0; font-size: 21px; }
 .notice-related p { margin: 0; color: var(--muted); }
+.destination-interest-panel {
+  margin: 24px 0;
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper-elevated);
+  color: var(--ink);
+  scroll-margin-top: 100px;
+}
+.destination-interest-panel h3 { margin: 8px 0; font-size: 24px; }
+.destination-interest-panel p { color: var(--muted); }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -124,3 +135,13 @@
   .account-record .record-chevron { grid-column: 2; grid-row: 1 / 3; }
   .record-content { padding: 14px; }
 }
+.interest-admin-list { display: grid; gap: 14px; margin-top: 24px; }
+.interest-admin-card, .destination-interest-panel { background: var(--paper-elevated); border: 1px solid var(--line); border-radius: 20px; padding: clamp(18px, 3vw, 30px); }
+.interest-admin-card { display: flex; align-items: center; flex-wrap: wrap; gap: 16px 24px; }
+.interest-admin-card > div:first-child { flex: 1 1 220px; }
+.interest-admin-card h2, .destination-interest-panel h3 { margin: 0 0 8px; color: var(--ink); }
+.interest-admin-card p, .destination-interest-panel p { color: var(--muted); margin: 6px 0; }
+.interest-admin-card strong { font-size: 1.7rem; color: var(--olive); }
+.interest-admin-card > a:not(.primary-button), .destination-interest-label { color: var(--olive); font-weight: 600; }
+.destination-interest-panel { margin: 24px 0; }
+.destination-interest-panel button { margin-top: 12px; }

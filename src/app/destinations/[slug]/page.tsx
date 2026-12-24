@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/site-shell";
 import { createClient } from "@/lib/supabase/server";
+import { DestinationInterest } from "@/components/destination-interest";
 
 export const instant = false;
 
@@ -47,7 +48,7 @@ export default async function DestinationPage({
 
   if (error || !d) notFound();
 
-  const { data: trips } = await s
+  const { data: trips, error: tripsError } = await s
     .from("trips")
     .select("slug,name_en,name_ar,departure_at,price_piasters")
     .eq("destination_id", d.id)
@@ -56,6 +57,10 @@ export default async function DestinationPage({
     .order("departure_at");
 
   const name = ar ? d.name_ar ?? d.name_en : d.name_en ?? d.name_ar;
+  const { data: auth } = await s.auth.getUser();
+  const { data: interest } = auth.user && !tripsError && !trips?.length
+    ? await s.from("destination_interests").select("destination_id").eq("destination_id", d.id).eq("customer_id", auth.user.id).maybeSingle()
+    : { data: null };
 
   return (
     <main className="trip-detail-page" dir={ar ? "rtl" : "ltr"} lang={locale}>
@@ -115,6 +120,8 @@ export default async function DestinationPage({
                 </li>
               ))}
             </ul>
+          ) : tripsError ? (
+            <p>{ar ? "تعذر تحميل الرحلات الآن." : "Upcoming trips could not be loaded right now."}</p>
           ) : (
             <p>
               {ar
@@ -123,6 +130,8 @@ export default async function DestinationPage({
             </p>
           )}
         </section>
+
+        {!tripsError && !trips?.length && <DestinationInterest key={d.id} destinationId={d.id} initialInterested={Boolean(interest)} signedIn={Boolean(auth.user)} ar={ar}/>}
 
         <Link href={`/trips?lang=${locale}`} className="primary-button">
           {ar ? "كل الرحلات" : "Browse all trips"}

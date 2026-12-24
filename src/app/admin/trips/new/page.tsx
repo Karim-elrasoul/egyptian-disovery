@@ -4,7 +4,8 @@ import { TripForm } from "../trip-form";
 
 export const instant = false;
 
-export default async function NewTrip() {
+export default async function NewTrip({ searchParams }: { searchParams: Promise<{ destination?: string }> }) {
+  const { destination } = await searchParams;
   const s = await createClient();
   const { data: user } = await s.auth.getUser();
   if (!user.user) redirect("/admin");
@@ -29,6 +30,6 @@ export default async function NewTrip() {
   ]);
 
   return (
-    <TripForm destinations={destinations ?? []} storeProducts={products ?? []} />
+    <TripForm destinations={destinations ?? []} storeProducts={products ?? []} initialDestinationId={destinations?.find(d => d.id === destination && d.is_published)?.id} />
   );
 }
